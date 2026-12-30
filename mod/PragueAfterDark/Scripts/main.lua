@@ -51,6 +51,7 @@ local difficulty = 3  -- the last one is what the game itself uses
 local videoPending = false -- the training video was still to be shown
 local login = ""           -- map options that tell the game who is playing; the server gives them
 local searching = false   -- a match was asked for since the player became ready
+local hubDressed = false   -- the body in the hub already wears the saved looks
 local menuHooked = false   -- the pause menu already shows the right options
 local hubIncomplete = false -- the hub was opened before its own parts were loaded
 
@@ -208,6 +209,12 @@ local function runHub()
     local state = hubState()
     if not state then return end
     trainingVideo(state)
+    -- The body may appear before the saved looks arrive, and then it keeps the default ones.
+    if not hubDressed and state.bHasLoadedAppearance and valid(human().Pawn) then
+        hubDressed = true
+        state:OnRep_CharacterAppearance()
+        log("looks put on the player in the hub")
+    end
     local ready = state.bIsReadyForMatchmaking
     if ready and not searching then
         log("looking for a match")
@@ -347,6 +354,14 @@ local function dressBot(i, bot)
     log(string.format("bot %d dressed: outfit %016X", i, appearance.PersistentAppearance.OutfitId))
 end
 
+-- The notices of who a player downed and who died sound for every local player, so those of the
+-- bots were heard here too. The game's own silent event takes their place.
+local function hushBot(bot)
+    local silence = bot.PlayerDownedAudioEvent
+    if not (valid(silence) and silence:GetFullName():find("test_silence", 1, true)) then return end
+    bot.TargetDownedAudioEvent, bot.DeathNotifierAkAudioEvent = silence, silence
+end
+
 -- Bots also draw it: unarmed bots only run away.
 local function arm(i, bot)
     local slot = 0
@@ -438,6 +453,7 @@ local function guideBots()
                 end)
                 guarded(arm, i, bot)
                 guarded(dressBot, i, bot)
+                guarded(hushBot, bot)
             end
             local mind = bot.LocalAIController
             if valid(mind) and valid(mind.BehaviorTree) then
@@ -482,7 +498,7 @@ local function step()
     if map ~= lastMap then
         lastMap, since, botsAdded = map, os.time(), false
         firstBot, placed, awake, armed, still = nil, 0, {}, {}, {}
-        arrivedAt, released, ownGas, searching = nil, false, false, false
+        arrivedAt, released, ownGas, searching, hubDressed = nil, false, false, false, false
         log("map: " .. map)
     end
     guarded(enterCity)

@@ -16,6 +16,7 @@ local function newMind()
     minds[#minds + 1] = mind
     return mind
 end
+local silence = obj { GetFullName = function() return "AkAudioEvent test_silence" end }
 local outfits = {}  -- looks given to the bots
 local pistol, weapons, equipped, gases = obj(), 0, 0, 0
 local state = { HolyIncense = null }
@@ -51,6 +52,7 @@ local mode = obj {
         pawn = obj { CombatComponent = combat, InventoryComponent = inventory, at = { X = 0, Y = 0 }, IsDead = function(self) return self.dead end,
             K2_GetActorLocation = function(self) return self.at end, K2_TeleportTo = function(_, spot) pawn.at = spot; assert(spot.X and spot.Z == 100); moved = moved + 1; places[spot.X] = true; return true end }
         game.LocalPlayers[#game.LocalPlayers + 1] = obj { PlayerController = obj {
+            PlayerDownedAudioEvent = silence, TargetDownedAudioEvent = obj(), DeathNotifierAkAudioEvent = obj(),
             Pawn = pawn, LocalAIController = newMind(), DamageFeedbackComponent = obj(),
             PlayerState = obj { CharacterAppearance = { PersistentAppearance = {} }, OnRep_CharacterAppearance = function(self) outfits[#outfits + 1] = self.CharacterAppearance end },
             EquipWeaponForSlot = function() equipped = equipped + 1; return true end,
@@ -159,6 +161,9 @@ steps(2); assert(controller.PlayerState.TrainingVideoGrimoireEntry and not video
 controller.PlayerState.TrainingVideoGrimoireEntry = nil; steps(1); assert(videoSeen, "must remember the video")
 controller.PlayerState.TrainingVideoGrimoireEntry = obj(); steps(1); assert(not controller.PlayerState.TrainingVideoGrimoireEntry, "must not repeat the video")
 assert(counter.visible == 1 and #searches == 0, "must hide the counter of matches and wait")
+assert(dressed == 0, "must wait for the looks and the body in the hub")
+controller.PlayerState.bHasLoadedAppearance = true; steps(2); assert(dressed == 0)
+controller.Pawn = obj(); steps(3); assert(dressed == 1, "must dress the player once in the hub"); dressed = 0; controller.Pawn = null
 controller.PlayerState.bIsReadyForMatchmaking = true; steps(3); assert(#searches == 1 and searches[1] == "br_solo0", "must look for a match once")
 controller.PlayerState.bIsReadyForMatchmaking = false; steps(1); controller.PlayerState.bIsReadyForMatchmaking = true; steps(1); assert(#searches == 2)
 counter.visible = 0
@@ -195,6 +200,10 @@ assert(counter.visible == 0 and #searches == 2, "must leave matches alone")
 assert(weapons == 5 and equipped == 5, "must arm each bot once")
 assert(pause() == "match", "must offer to leave the match")
 assert(#outfits == 5, "must dress each bot once")
+for i = 2, 6 do
+    local bot = game.LocalPlayers[i].PlayerController
+    assert(bot.TargetDownedAudioEvent == silence and bot.DeathNotifierAkAudioEvent == silence, "must hush the notices of the bots")
+end
 local looks = require("looks")
 for _, look in ipairs(outfits) do
     local owner
