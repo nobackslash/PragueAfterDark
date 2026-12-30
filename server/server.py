@@ -9,6 +9,9 @@ Our own routes, for the mod and for testing:
     POST /local/match   {"id": "...", "seconds": 600, "kills": 3}
 """
 import json
+import re
+import socket
+import ssl
 import sys
 import threading
 import time
@@ -16,6 +19,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import certificate
 import qos
 from profiles import Profiles
 from responses import PLAYER, QOS_PORT, respond
@@ -23,6 +27,12 @@ from responses import PLAYER, QOS_PORT, respond
 FOLDER = Path(__file__).resolve().parent
 MAX_LOG = 20 * 1024 * 1024
 SECRETS = {"authorization", "cookie"}
+SECRET_VALUES = re.compile(
+    r"""((?:password|passwd|pwd|ticket|token|e?mail|account|phone)\w*["']?\s*[=:]\s*["']?)[^"'&,}\s]+""", re.I)
+
+
+def hide_secrets(text):
+    return SECRET_VALUES.sub(r"\1(hidden)", text)
 
 
 class Log:
@@ -75,9 +85,9 @@ class Handler(BaseHTTPRequestHandler):
             kind, data = "application/json", json.dumps(response, ensure_ascii=False).encode()
         headers = {k: "(hidden)" if k.lower() in SECRETS else v for k, v in self.headers.items()}
         self.server.log(
-            f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} {self.command} {self.path}\n"
+            f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} {self.command} {hide_secrets(self.path)}\n"
             f"    headers: {json.dumps(headers)}\n"
-            f"    body: {body.decode('utf-8', 'replace')}\n"
+            f"    body: {hide_secrets(body.decode('utf-8', 'replace'))}\n"
             f"    <- {status} {data.decode('utf-8', 'replace')}")
         self.send_response(status)
         self.send_header("Content-Type", kind)
@@ -101,7 +111,23 @@ class Server(ThreadingHTTPServer):
         data_folder.mkdir(parents=True, exist_ok=True)
         self.log = Log(data_folder / "requests.log")
         self.profiles = Profiles(data_folder / "progress.db")
+        self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.tls.load_cert_chain(*certificate.ensure(data_folder))
         super().__init__(("127.0.0.1", port), Handler)
+
+    def finish_request(self, request, client_address):
+        """Accept HTTP and HTTPS on the same port: a TLS connection starts with byte 0x16."""
+        try:
+            if request.recv(1, socket.MSG_PEEK) != b"\x16":
+                return super().finish_request(request, client_address)
+            try:
+                secure = self.tls.wrap_socket(request, server_side=True)
+            except OSError as e:
+                return self.log(f"HTTPS refused: {e}")
+            with secure:
+                super().finish_request(secure, client_address)
+        except ConnectionError:
+            pass  # the game closed the connection
 
 
 def main():

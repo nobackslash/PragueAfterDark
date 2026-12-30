@@ -13,6 +13,7 @@ PLAYER_NAME = "Player"
 TOKEN = "local-token"
 ONE_YEAR = 365 * 24 * 3600
 QOS_PORT = 3074
+LOCAL_HTTPS = "https://127.0.0.1:8080"
 STEAM_CHANNEL, SHARKMOB_CHANNEL = 21, 25
 
 # ETigerPowerKitType, without None, Count and the unreleased Epsilon01.
@@ -146,9 +147,9 @@ def account(channel, info="{}", bindings="[]"):
 def sdk_config():
     conf = {
         "ACCOUNT_APP_ID": "a4474e1348e38ae13ddee77123621ccd",
-        "ACCOUNT_URL": "https://lonelyfish-pass.intlgame.com",
+        "ACCOUNT_URL": LOCAL_HTTPS,
         "GAME_ID": "28000",
-        "INTL_URL": "https://lonelyfish.intlgame.com",
+        "INTL_URL": LOCAL_HTTPS,
         "autoLoginFlags": "1",
         "sdk_auto_login": "1",
     }

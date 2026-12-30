@@ -9,6 +9,8 @@ from unittest import mock
 
 import pad
 
+CERTIFICATE = pad.certificate.create()  # slow, so shared by all tests
+
 
 def snapshot(folder):
     return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
@@ -23,12 +25,16 @@ class InstallerTest(unittest.TestCase):
         self.bin = self.game / "Tiger" / "Binaries" / "Win64"
         self.bin.mkdir(parents=True)
         (self.bin / pad.EXE).write_bytes(b"exe")
+        (self.bin / "cacert.pem").write_bytes(b"original list\n")
+        (base / "data").mkdir()
+        for name, text in zip(("local_cert.pem", "local_key.pem"), CERTIFICATE):
+            (base / "data" / name).write_text(text)
         fake = base / "ue4ss.zip"
         with zipfile.ZipFile(fake, "w") as z:
             z.writestr("dwmapi.dll", b"dll")
             z.writestr("ue4ss/UE4SS.dll", b"dll")
             z.writestr("ue4ss/Mods/mods.txt", "Keybinds : 1\n")
-        for name, value in (("BACKUP", base / "backup"), ("ue4ss_zip", lambda: fake),
+        for name, value in (("BACKUP", base / "backup"), ("DATA", base / "data"), ("ue4ss_zip", lambda: fake),
                             ("game_running", lambda: False)):
             patch = mock.patch.object(pad, name, value)
             patch.start()
@@ -44,6 +50,10 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual((self.bin / "ue4ss/Mods/mods.txt").read_text(), pad.MODS_TXT)
         self.assertTrue((self.bin / "ue4ss/Mods/PragueAfterDark/Scripts/main.lua").exists())
         self.assertIn('BaseUrlLive="http://127.0.0.1:8080"', (self.config / "Online.ini").read_text())
+        trusted = (self.bin / "cacert.pem").read_text()
+        self.assertTrue(trusted.startswith("original list"))
+        self.assertIn((pad.DATA / "local_cert.pem").read_text(), trusted)
+        self.assertNotIn("PRIVATE KEY", trusted)
         script = self.bin / "ue4ss/Mods/PragueAfterDark/Scripts/main.lua"
         script.write_text("old")
         pad.update_mod(self.bin)
