@@ -23,6 +23,7 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - [ ] Read the maps and blueprints that use Oodle compression
 - [x] Prague with bots
 - [ ] Battle royale rules: survivors, closing gas, end of match, civilians and soldiers
+- [ ] Give each bot random looks, so they pass for players (today they all wear the same red shirt)
 
 ## Findings
 
