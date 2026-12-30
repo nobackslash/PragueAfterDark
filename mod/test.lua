@@ -31,7 +31,13 @@ local world = obj {
         return obj { WaveComponent = obj { CurrentCircumference = -1 }, SetActorHiddenInGame = function(self, hidden) self.hidden = hidden end, SetActorEnableCollision = function() end }
     end,
 }
+local hidden = 0
+local objectives = obj {
+    GetVisibility = function(self) return self.visibility or 0 end,
+    SetVisibility = function(self, v) self.visibility = v; hidden = hidden + 1 end,
+}
 local mode = obj {
+    ObjectiveTracker = objectives,
     IsA = function() return tutorialMode end,
     SpawnTutorialBot = function()
         bots = bots + 1
@@ -101,8 +107,9 @@ game.LocalPlayers[2] = obj { PlayerController = obj { Pawn = obj(), LocalAIContr
 steps(3); assert(not minds[1].running and moved == 0, "must leave the tutorial's own bots alone")
 game.LocalPlayers[2] = nil; minds = {}
 playing = true; steps(2); assert(skipped == 0, "must not skip a movie on another map")
+assert(hidden == 0, "must keep the objectives of the real tutorial")
 map = "World /Game/Maps/BenchmarkLevels/Gym_BotArena.Gym_BotArena"; playing = false; steps(1); assert(skipped == 0, "must wait for the movie to start")
-playing = true; steps(4); assert(skipped == 1, "must skip the opening movie once"); assert(bots == 0, "must wait for the pawn")
+playing = true; steps(4); assert(skipped == 1, "must skip the opening movie once"); assert(hidden == 1 and objectives.visibility == 1, "must hide the empty objectives once"); assert(bots == 0, "must wait for the pawn")
 playing = true; steps(1); assert(skipped == 1, "must leave later movies alone")
 controller.Pawn = obj { K2_GetActorLocation = function() return { X = 0, Y = 0, Z = 0 } end }; steps(9); assert(bots == 5, "must add bots once")
 assert(viewport.MaxSplitscreenPlayers == 32, "must make room for the bots")

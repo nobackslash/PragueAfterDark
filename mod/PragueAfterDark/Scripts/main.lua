@@ -29,7 +29,8 @@ local firstBot = nil     -- position of our first bot among the local players
 local placed = 0         -- position of the last bot already put near the player
 local awake = {}         -- bots whose behavior was logged
 local armed = {}         -- bots that already got their weapon
-local movieMap = nil     -- map just opened, whose opening movie must be skipped
+local ownMap = nil       -- last map this mod opened; the real tutorial is not one
+local movieSkipped = false
 
 local function log(text) print("[PragueAfterDark] " .. text .. "\n") end
 
@@ -77,17 +78,30 @@ local function openMap(name)
     log("opening: " .. name)
     removeBots()
     system:ExecuteConsoleCommand(world, "open " .. MAPS[name], player)
-    movieMap = MAPS[name]:lower():match("^[^?]+")
+    ownMap, movieSkipped = MAPS[name]:lower():match("^[^?]+"), false
     return true
+end
+
+local function onOwnMap() return ownMap ~= nil and currentMap():find(ownMap, 1, true) ~= nil end
+
+-- The tutorial mode also shows its list of objectives, which stays empty on these maps.
+local function hideObjectives()
+    local mode, collapsed = UEHelpers.GetGameModeBase(), 1
+    if not (onOwnMap() and valid(mode) and mode:IsA(StaticFindObject("/Script/Tiger.TigerTutorialGameMode"))) then return end
+    local list = mode.ObjectiveTracker
+    if valid(list) and list:GetVisibility() ~= collapsed then
+        list:SetVisibility(collapsed)
+        log("empty list of objectives hidden")
+    end
 end
 
 -- The tutorial mode plays its opening movie on every map. This ends it the way the game's
 -- own skip key does, so the mode goes on normally. The real tutorial keeps its movie.
 local function skipMovie()
-    if not movieMap or not currentMap():find(movieMap, 1, true) then return end
+    if movieSkipped or not onOwnMap() then return end
     for _, movie in ipairs(FindAllOf("TBP_UI_MoviePlayer_C") or {}) do
         if valid(movie) and movie:IsInViewport() and movie.AnimaticPlayer:IsPlaying() then
-            movieMap = nil
+            movieSkipped = true
             movie:CancelPlayback()
             log("opening movie skipped")
             return
@@ -189,7 +203,7 @@ local function startTutorial()
     local game = UEHelpers.GetGameInstance()
     if not valid(game) then return log("not ready to start the tutorial") end
     log("starting the tutorial")
-    movieMap = nil
+    ownMap = nil
     game:LaunchTutorialNative()
 end
 
@@ -214,6 +228,7 @@ local function step()
         botsAdded = addBots()
     end
     travel()
+    guarded(hideObjectives)
     guideBots()
 end
 
