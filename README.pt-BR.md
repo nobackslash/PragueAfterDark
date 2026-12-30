@@ -26,7 +26,7 @@ Os servidores oficiais fecharam em 28/04/2026. A ideia é um servidor local que 
 | Cosméticos | O servidor libera todos os 2.031 (roupas, cabelos, tatuagens, emotes, cartões) e o jogo aceita; o visual fica salvo, volta ao reabrir o jogo e aparece na partida (no guarda-roupa, clique duas vezes na peça para equipar). As peças são limitadas por clã e tipo de corpo, como no original |
 | Temporada, passe de batalha e loja | A fazer |
 | Conquistas da Steam | Em investigação |
-| Praga com bots | Abre numa rua aleatória com 20 bots de níveis variados que lutam; ainda sem civis nem soldados |
+| Praga com bots | Abre numa rua aleatória com 20 bots de níveis variados que lutam e finalizam quem cai, civis para se alimentar e soldados. Vence o último de pé; depois vêm o resumo da partida e o hub. Ainda sem o gás vermelho fechando |
 | Regras de battle royale | Em investigação |
 
 O plano e as descobertas estão em [docs/PLAN.md](docs/PLAN.md) (em inglês).

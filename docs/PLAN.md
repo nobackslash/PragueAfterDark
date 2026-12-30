@@ -22,18 +22,30 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - [ ] Items, characters, archetypes and season
 - [ ] Read the maps and blueprints that use Oodle compression
 - [x] Prague with bots
-- [ ] Battle royale rules: survivors, closing gas, end of match, civilians and soldiers
+- [x] Battle royale rules: survivor counter, victory, defeat, summary and return to the hub, civilians and soldiers. All seen in the game, the defeat by calling its screen; a player really dying is still to be seen
+- [ ] The closing red gas
 - [x] 20 bots in Prague, two per step, each with its own difficulty (0.3, 0.6 or 1). Measured on the owner's computer: about 60 to 70 frames per second with the 20 bots, 103 without any
 - [ ] Hush the downed and death notices of the bots, which also sounded for the player. The two notices kept by the player's controller were replaced by the game's own silent event, but the owner still heard the bots. The sounds of hitting somebody belong to the body of who shoots and play for any local player (`0x14129a62a`), so those of the bots were silenced too, but the owner still heard critical hits. A third source: the `TakeDamageAkComp` of each body plays the sounds of being hit for any local player. Its volume is now zero on the bots; still to hear in the game
 - [x] Keep the loading screen until the player can move in Prague. The body hung in the air for some seconds, wearing the default clothes; the mod now asks for the game's own loading screen again (`CreateLoadingScreenForGameMode`) and fades it when the player is released. Seen in the game
-- [ ] Show the loading screen from the moment of Q, not after the map appears. The mod asks for it in the hub and pauses its fade-out until the player is released; seen in the game from Q to Prague without showing the map. The screen then did not leave, because the game forgets the first one when the map changes; the mod now hides every one. That last fix is not seen in the game yet
-- [ ] Let bots finish who they down. The match behavior has the diablerie, but the game asks whether the mode is `TigerTutorialGameMode` (`0x141437db0`): if it is, bots drop a downed target (`0x140fe4d00`) and their diablerie check fails (`0x140fff3a1`). Watched in the game: every bot turned away the moment its target fell. The mod now takes the closest standing bot there, calls `Server_StartDiablerize` and gives its behavior back; the player can be finished too. Tested only in the simulated game
-- [ ] Find why the game closed after about 6 minutes in Prague on 2026-12-30 (12:47), inside `UE4SS.dll`. Suspected, not proven: `LoopAsync` runs the mod on another thread, sharing Lua's state with the game's. The timers now run on the game's thread (`LoopInGameThreadWithDelay`); a long match is still to be played
+- [x] Show the loading screen from the moment of Q, not after the map appears. The mod asks for it in the hub and pauses its fade-out until the player is released; seen in the game from Q to Prague without showing the map. The screen then did not leave, because the game forgets the first one when the map changes; the mod now hides every one. Seen in the game: from Q straight to the street
+- [x] Let bots finish who they down. The match behavior has the diablerie, but the game asks whether the mode is `TigerTutorialGameMode` (`0x141437db0`): if it is, bots drop a downed target (`0x140fe4d00`) and their diablerie check fails (`0x140fff3a1`). Watched in the game: every bot turned away the moment its target fell. The mod now takes the closest standing bot there, calls `Server_StartDiablerize` and gives its behavior back; the player can be finished too. Seen in the game: seven bots finished in the first minute, and in the next match the log shows them feeding. Finishing the player is not seen yet
+- [ ] Find why the game closed after about 6 minutes in Prague on 2026-12-30 (12:47), inside `UE4SS.dll`. Suspected, not proven: `LoopAsync` runs the mod on another thread, sharing Lua's state with the game's. The timers now run on the game's thread (`LoopInGameThreadWithDelay`); eight and a half minutes in Prague passed without closing, which is not proof yet
 - [x] Open the hub already wearing the saved looks: after a restart the body kept the default ones, although matches showed the right ones. Fixed as in matches and seen in the game after a restart
 - [x] Give each bot random looks, so they pass for players (`looks.lua` lists the pieces that fit each clan and body); the owner saw it in the game. The red shirt is the single look of the tutorial mode (`BotAppearance`)
 - [ ] Show the right options in the pause menu: hub and matches run on the tutorial mode, so it offered to leave the tutorial. The hub's menu is right in the game; still to see the match's, above all whether its own "leave" button returns to the hub offline
 - [x] Fix heads and hair that did not equip in the customization screen
 - [ ] Tell the player why a piece cannot be equipped (clan or body type), which the game does silently
+
+**Next, once the match works** (asked for by the owner)
+- [ ] Blood resonance of the civilians, with its bonus when feeding
+- [ ] Breaking the Masquerade: using powers in front of humans marks the player on the map
+- [ ] The most wanted player
+- [ ] Chests with weapons and armor around Prague
+- [ ] Trios, with bots as teammates who can revive the player
+- [ ] A launcher anyone can download: it finds the game on Steam (or asks for its folder), backs up and installs, starts the game, and on uninstall puts everything back and removes itself. `pad.py` already does the finding, the backup, the install and the undoing; what is missing is a window and a single program that does not need Python. It must not carry game files
+
+**Roadmap, much later**
+- [ ] Play with friends over a local network (Hamachi, Radmin and the like): one player hosts, the others enter that network and use the host's server, everybody lands in the same hub and then goes to matches together. The game already asks the server for a place and receives an address in the `Matched` push, so the host's server can always answer with the host's own address. The first thing to find out is whether the released game can host other players at all, since it was made for dedicated servers
 
 ## Findings
 
@@ -88,7 +100,10 @@ Everything below comes from reading the game files. It shows what exists, not th
 - The whole Prague map is there: `/Game/Generated/WorldStreaming/ML_Prague_Streamed`. The tutorial uses it too.
 - `TBP_MatchGameMode` is the default game mode, so opening Prague without `?game=Tutorial` should use the match mode.
 - The minimum number of players is zero (`MinPlayersToStartMatch=0`). By default the win condition is off (`bEnableWinningCondition=False`) and respawning is on (`bRespawnPlayerOnDeath=True`).
-- The red gas, the civilians and soldiers (`TigerNPCSpawningCoordinator`) and the win conditions all have functions that follow the state of the match (`MatchStateChanged`), and the game has a `SetMatchState`. **Hypothesis:** they are missing because the tutorial mode never starts a match, and starting one by hand may bring them. To try in the game.
+- The red gas, the civilians and soldiers (`TigerNPCSpawningCoordinator`) and the win conditions all have functions that follow the state of the match (`MatchStateChanged`), and the game has a `SetMatchState`.  Starting the match by hand does not help: the coordinator only starts the clock of the judge, an enemy that comes after 10 minutes.
+- The points of the map are already in Prague: 1,187 for civilians and 100 for soldiers. The original numbers are in `DT_NpcSpawnBudget` (280 civilians, 50 more in busy places, about 4 soldiers in each guarded place); the tutorial has its own table with zeros. Creating everybody at once is not reachable from the mod, but each point has `ManuallySpawnNPCs`. Seen in the game: 24 civilians on the streets, the prompt to feed on them, and the notice of the blood hunt when bots broke the Masquerade in front of them.
+- `Client_ShowWinScreen` gives up without the match game state, but its screen, `TBP_UI_WinScreen`, can be created directly. Seen in the game: the victory, then the summary of the match with its countdown, then the hub, all by the game itself. `Client_ShowDeathScreen` does not have that check.
+- The survivor counter shows "?" until `UpdatePlayerCount` is called; with the number given, it shows it. Calling it on the copy that belongs to the spectator screen's template closes the game.
 - There is also a PvP arena map (`ML_PvPArena_2`), 14 Prague areas for smaller modes, and the team deathmatch rules.
 
 **Progression**

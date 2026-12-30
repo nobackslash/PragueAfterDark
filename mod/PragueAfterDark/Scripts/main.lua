@@ -17,6 +17,11 @@ local CITY_BOTS = 20     -- how many a match in Prague has
 local BATCH = 2          -- bots created per step, so the game does not freeze
 local MAX_PLAYERS = 64   -- the game allows 8 local players, and bots count
 local GAS_SIZE = 1000000 -- circumference of the safe area, in centimeters
+local CIVILIANS = { CIV = 280, CIV_HIGH = 50 }  -- people in the city, as in real matches (DT_NpcSpawnBudget)
+local SOLDIERS = 4       -- in each of the places they guard, also from there
+local PEOPLE_BATCH = 15  -- people created per step
+local PEOPLE_RANGE = 12000  -- the streets are only loaded about 150 m around the player, in centimeters
+local DEFEAT_WAIT = 8    -- seconds the defeat stays on the screen
 local HUNT_MS = 500      -- how often to look for downed players to finish
 local HUNT_RANGE = 3000  -- how far a bot goes to finish a downed player, in centimeters
 local HUNT_REACH = 190   -- from this close it can start, in centimeters
@@ -40,6 +45,7 @@ local HUB_MODE = "/Game/GameBlueprints/Elysium/TBP_ElysiumGameMode.Default__TBP_
 local PARTS = { "HUDClass", "PlayerControllerClass", "PlayerStateClass", "GameStateClass", "DefaultPawnClass" }
 local PAUSE_MENU = "/Game/UI/Widgets/Match/TBP_UI_MatchMenu.TBP_UI_MatchMenu_C:Set Button Visibility and Usability"
 -- Kept by the body of who shoots and played only for them.
+local WIN_SCREEN = "/Game/UI/Widgets/PostMatch/TBP_UI_WinScreen.TBP_UI_WinScreen_C"
 local HIT_SOUNDS = { "HitEnemyAudioEvent", "HitEnemyHeadAudioEvent", "ExtraHealthHitAudioEvent", "VentrueClanBuffHitAudioEvent", "HalfHealthBreakAudioEvent" }
 local COVER_GOODBYE = "/Game/UI/Widgets/Loading/TBP_UI_LoadingScreen_Simple.TBP_UI_LoadingScreen_Simple_C:StartFadeOut"
 local MAPS = {
@@ -59,6 +65,10 @@ local awake = {}         -- bots whose behavior was logged
 local still = {}         -- where and since when each bot has stayed in one place
 local hunters = {}       -- bots on their way to finish somebody: who, and since when
 local spared = {}        -- until when nobody goes after a downed player again
+local started = nil      -- how many players the match in Prague began with
+local ended = false      -- the match already showed its result
+local lostAt = nil       -- when the defeat was shown
+local places = nil       -- where people of the city are still to be created
 local armed = {}         -- bots that already got their weapon
 local ownMap = nil       -- last map this mod opened; the real tutorial is not one
 local movieSkipped = false
@@ -495,6 +505,7 @@ local function botSpot(i, center)
 end
 
 local function apart(a, b) return math.sqrt((a.X - b.X) ^ 2 + (a.Y - b.Y) ^ 2) end
+local function reach(a, b) return math.sqrt(apart(a, b) ^ 2 + (a.Z - b.Z) ^ 2) end  -- one may be on a roof
 
 -- A bot can be born where the city has not loaded, or get caught on something. If it stays
 -- in one place, out of the player's sight, it tries another of the ten closest birthplaces.
@@ -572,12 +583,16 @@ local function hunt(i, hunter)
     local mind = UEHelpers.GetGameInstance().LocalPlayers[i].PlayerController.LocalAIController
     if not valid(mind) then hunters[i] = nil return end
     local feeding = prey and prey:IsGettingDiablerized()
+    if feeding and not hunter.feeding then
+        hunter.feeding = true
+        log("bot " .. i .. " feeds on player " .. hunter.prey)
+    end
     if not bot or bot.bIsDowned or not prey or not prey.bIsDowned or not feeding and os.time() - hunter.since > HUNT_LIMIT then
         log("bot " .. i .. (prey and " gave up on player " or " finished player ") .. hunter.prey)
         spared[hunter.prey], hunters[i] = os.time() + HUNT_LIMIT, nil
         mind:StopMovement()
     elseif not feeding then
-        if apart(bot:K2_GetActorLocation(), prey:K2_GetActorLocation()) > HUNT_REACH then
+        if reach(bot:K2_GetActorLocation(), prey:K2_GetActorLocation()) > HUNT_REACH then
             mind:MoveToActor(prey, 5, true, true, true, nil, true)
         else
             mind:StopMovement()
@@ -600,7 +615,7 @@ local function finishDowned()
             for j = firstBot, #players do
                 local bot = j ~= i and awake[j] and not hunters[j] and bodyOf(j)
                 if bot and not bot.bIsDowned then
-                    local away = apart(bot:K2_GetActorLocation(), prey:K2_GetActorLocation())
+                    local away = reach(bot:K2_GetActorLocation(), prey:K2_GetActorLocation())
                     if away < distance then best, distance = j, away end
                 end
             end
@@ -610,6 +625,83 @@ local function finishDowned()
                 log("bot " .. best .. " goes after player " .. i)
             end
         end
+    end
+end
+
+-- The map already holds the points where civilians and soldiers are born, but the tutorial mode
+-- has none of them in its budget. Each point can still be asked to create its own, once the
+-- player is close: where the streets are not loaded, nobody is born.
+local function choosePlaces()
+    local groups, chosen = {}, {}
+    for _, class in ipairs({ "TigerNpcCapSpawner", "TBP_AISpawner_C" }) do
+        for _, point in ipairs(FindAllOf(class) or {}) do
+            local group = valid(point) and point.SpawningGroup:ToString() or "Temp"
+            if CIVILIANS[group] or group:find("^entity_") then
+                groups[group] = groups[group] or {}
+                -- the points of civilians have no position; what they lean or sit on does
+                local owner = CIVILIANS[group] and point.OwningSpawningCap or point
+                if valid(owner) then table.insert(groups[group], { point = point, at = owner:K2_GetActorLocation() }) end
+            end
+        end
+    end
+    for group, points in pairs(groups) do
+        for _ = 1, math.min(CIVILIANS[group] or SOLDIERS, #points) do
+            chosen[#chosen + 1] = table.remove(points, math.random(#points))
+        end
+    end
+    log("people to create in the city: " .. #chosen)
+    return chosen
+end
+
+local function populate()
+    if not released or queued > 0 or not botsAdded then return end
+    places = places or choosePlaces()
+    local player, created = human(), 0
+    if not (player and valid(player.Pawn)) then return end
+    local at = player.Pawn:K2_GetActorLocation()
+    for i = #places, 1, -1 do
+        if created < PEOPLE_BATCH and apart(at, places[i].at) < PEOPLE_RANGE then
+            local place = table.remove(places, i)
+            if valid(place.point) then place.point:ManuallySpawnNPCs(1, 1) end
+            created = created + 1
+        end
+    end
+    if created > 0 then log("people created nearby: " .. created .. ", still to come: " .. #places) end
+end
+
+-- The tutorial mode has no winner. The counter and the two final screens are the game's own.
+local function followMatch()
+    if lostAt and os.time() - lostAt >= DEFEAT_WAIT then
+        lostAt = nil
+        UEHelpers.GetGameInstance():ShowPostMatchScreen(false)  -- the victory goes on by itself, the defeat does not
+        log("summary of the match asked for")
+    end
+    if not (released and botsAdded and queued == 0 and firstBot) or ended then return end
+    local player, players, alive = human(), UEHelpers.GetGameInstance().LocalPlayers, 0
+    if not player then return end
+    for i = 1, #players do
+        if bodyOf(i) then alive = alive + 1 end
+    end
+    if not started then
+        started = alive
+        log("the match begins with " .. started .. " players")
+    end
+    -- Without a real match the counter falls back to zero on its own, so it is told every time.
+    for _, counter in ipairs(FindAllOf("TBP_UI_GameStateTimer_C") or {}) do
+        if counter:IsInViewport() then counter:UpdatePlayerCount(alive, alive) end
+    end
+    if not bodyOf(1) then
+        ended, lostAt = true, os.time()
+        local byPlayer = 1
+        player:Client_ShowDeathScreen(alive + 1, started, 0, byPlayer, true)
+        log("the player lost in place " .. alive + 1)
+    elseif alive == 1 and started > 1 then
+        ended = true
+        -- Client_ShowWinScreen gives up outside the game's own match mode. The screen itself does
+        -- not, and it goes on to the summary of the match and back to the hub.
+        local screen = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary"):Create(UEHelpers.GetWorld(), StaticFindObject(WIN_SCREEN), player)
+        screen:AddToViewport(50)
+        log("the player won")
     end
 end
 
@@ -645,6 +737,7 @@ local function step()
         lastMap, since, botsAdded = map, os.time(), false
         firstBot, placed, awake, armed, still = nil, {}, {}, {}, {}
         skills, queued, hunters, spared = {}, 0, {}, {}
+        started, ended, places, lostAt = nil, false, nil, nil
         arrivedAt, released, ownGas, searching, hubDressed = nil, false, false, false, false
         log("map: " .. map)
     end
@@ -665,6 +758,8 @@ local function step()
     guarded(runHub)
     guarded(spawnBots)
     guideBots()
+    guarded(followMatch)
+    guarded(populate)
 end
 
 -- The timer runs on the game's own thread. LoopAsync does not: its thread shares the state of

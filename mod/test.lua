@@ -98,8 +98,24 @@ local movies = {
     },
 }
 local starts = {}
-local counter = obj { visible = 0, IsInViewport = function() return true end, GetVisibility = function(self) return self.visible end, SetVisibility = function(self, v) self.visible = v end }
+local here = 0  -- where the player is
+local streets, guards, people = {}, {}, 0
+local far = 50000  -- where the points beyond the player's reach are
+local function point(group, i)
+    local used, where = false, { K2_GetActorLocation = function() return { X = i % 2 == 0 and here or here + far, Y = 0, Z = 0 } end }
+    return obj { K2_GetActorLocation = where.K2_GetActorLocation, OwningSpawningCap = obj(where), SpawningGroup = { ToString = function() return group end }, ManuallySpawnNPCs = function(_, budget, amount)
+        assert(budget == 1 and amount == 1 and group ~= "Temp" and not used, "must create one person per point"); used = true; people = people + 1
+    end }
+end
+local function fill()  -- a map just opened
+for i = 1, 400 do streets[i] = point(i > 390 and "Temp" or i > 350 and "CIV_HIGH" or "CIV", i) end
+for i = 1, 20 do guards[i] = point(i > 10 and "entity_barge" or "entity_cityhall", i) end
+end
+fill()
+local counter = obj { visible = 0, UpdatePlayerCount = function(self, _, n) self.alive = n end, IsInViewport = function() return true end, GetVisibility = function(self) return self.visible end, SetVisibility = function(self, v) self.visible = v end }
 local searches = {}
+local wins, losses, summaries = 0, 0, 0
+game.ShowPostMatchScreen = function() summaries = summaries + 1 end
 game.GetCurrentLoadingScreen = function() return screen end
 game.GetLoadingScreenAssets = function()
     return { LoadingScreenAssets = { ForEach = function(_, f) f({ get = function() return "tutorial mode" end }) end } }
@@ -117,6 +133,8 @@ end
 FindAllOf = function(class)
     if class == "TBP_PlayerStart_C" then return starts end
     if class == "TBP_UI_LoadingScreen_Simple_C" then return shown end
+    if class == "TigerNpcCapSpawner" then return streets end
+    if class == "TBP_AISpawner_C" then return guards end
     if class == "TBP_UI_GameStateTimer_C" then return { counter } end
     assert(class == "TBP_UI_MoviePlayer_C"); return movies
 end
@@ -128,6 +146,13 @@ local tutorialClass, hubClass = parts("match"), parts("TBP_ElysiumHUD")
 local loaded = false
 StaticConstructObject = function(_, outer) return obj { outer = outer } end
 StaticFindObject = function(path)
+    if path:find("WidgetBlueprintLibrary") then
+        return obj { Create = function(_, w, class, owner)
+            assert(w == world and class == "victory" and owner == controller)
+            return obj { AddToViewport = function() wins = wins + 1 end }
+        end }
+    end
+    if path:find("TBP_UI_WinScreen") then return "victory" end
     if path:find("Default__TBP") and not loaded then return null end
     return path:find("Default__TBP_Tutorial") and tutorialClass or path:find("Default__TBP_Elysium") and hubClass or obj()
 end
@@ -263,7 +288,7 @@ tutorialMode = false; press(2); assert(bots == 10, "other game modes cannot add 
 covers = 0; press(3); assert(commands[3] == "open /Game/Generated/WorldStreaming/ML_Prague_Streamed?game=Tutorial")
 assert(removed == 10 and #game.LocalPlayers == 1, "bots must leave before the map changes")
 playing = false; map = "World /Game/Generated/WorldStreaming/ML_Prague_Streamed.ML_Prague_Streamed"
-local here = 0
+here = 0
 controller.Pawn = carrier {
     K2_GetActorLocation = function() return { X = here, Y = 0, Z = 50 } end,
     K2_TeleportTo = function(_, spot) here = spot.X; return true end,
@@ -274,14 +299,21 @@ state.HolyIncense = obj { K2_DestroyActor = function() destroyed = destroyed + 1
 playing, places = true, {}; steps(1); assert(skipped == 2)
 steps(2); assert(here >= 1000 and unlocked == 0 and bots == 10, "must reach the city before the release"); assert(screen ~= null, "must not show the fall")
 goodbye({ get = function() return screen end }); assert(screen.paused, "must hold the goodbye of the loading screen")
+controller.Client_ShowDeathScreen = function(_, place, total) assert(place == 21 and total == 21); losses = losses + 1 end
 steps(20); assert(unlocked == 1 and bots == 30, "must release the player once and then add bots"); assert(screen == null and covers == 1, "must take the loading screen away")
 for _, s in ipairs(shown) do assert(s.hidden, "must hide every loading screen") end
+assert(people > 0 and people < 328, "must create the people little by little, only where the streets are loaded")
+assert(counter.alive == 21 and wins == 0 and losses == 0, "must count the survivors")
 assert(levels() == "easy medium hard", "bots must differ in difficulty")
 assert(gifts == 1, "must not give a gun to who has one")
 assert(not places[here] and next(places), "bots must take other birthplaces")
 moved = 0; local stuck = game.LocalPlayers[2].PlayerController.Pawn
 for i = 2, 21 do game.LocalPlayers[i].PlayerController.Pawn.dead = true end
 steps(12); assert(moved == 0, "must not move dead bots")
+steps(20); assert(people > 100 and people < 250, "must wait for the player to get close")
+here = here + far; steps(20); here = here - far
+assert(people == 280 + 40 + 8, "must respect the numbers of the real match")
+assert(wins == 1 and losses == 0 and counter.alive == 1, "must show the victory once, when only the player is left")
 stuck.dead = false; stuck.at = { X = here + 1000, Y = 0 }
 steps(12); assert(moved == 0, "must not move a bot the player can see")
 stuck.at = { X = here + 90000, Y = 0 }; steps(9)
@@ -290,19 +322,19 @@ assert(destroyed == 1 and gases == 2 and state.HolyIncense.WaveComponent.Current
 -- finishing the downed
 local function pawnOf(i) return game.LocalPlayers[i].PlayerController.Pawn end
 local function mindOf(i) return game.LocalPlayers[i].PlayerController.LocalAIController end
-for i = 2, 21 do local p = pawnOf(i); p.dead, p.at = true, { X = i * 100000, Y = 0 } end
+for i = 2, 21 do local p = pawnOf(i); p.dead, p.at = true, { X = i * 100000, Y = 0, Z = 0 } end
 local hunter, other, prey = pawnOf(2), pawnOf(3), pawnOf(4)
 hunter.dead, other.dead, prey.dead = false, false, false
-prey.at = { X = 0, Y = 50000 }; hunter.at = { X = 1000, Y = 50000 }; other.at = { X = 2000, Y = 50000 }
+prey.at = { X = 0, Y = 50000, Z = 0 }; hunter.at = { X = 1000, Y = 50000, Z = 0 }; other.at = { X = 2000, Y = 50000, Z = 0 }
 steps(1); assert(mindOf(2).walks == 0, "must leave standing players alone")
 prey.bIsDowned = true; steps(2)
 assert(mindOf(2).walks > 0 and mindOf(3).walks == 0, "only the closest bot must go")
 assert(not mindOf(2).running and mindOf(3).running, "the others must keep fighting")
-hunter.at = { X = 100, Y = 50000 }; steps(2); assert(mindOf(2).bites == 1, "must start the diablerie once it gets there")
+hunter.at = { X = 100, Y = 50000, Z = 0 }; steps(2); assert(mindOf(2).bites == 1, "must start the diablerie once it gets there")
 steps(20); assert(mindOf(2).bites == 1 and not mindOf(2).running, "must not interrupt the diablerie")
 prey.dead = true; steps(2); assert(mindOf(2).running == fight, "must go back to fighting afterwards")
 prey.dead, prey.fed = false, false
-hunter.at, other.at = { X = 1000, Y = 50000 }, { X = 1, Y = 1 }
+hunter.at, other.at = { X = 1000, Y = 50000, Z = 0 }, { X = 1, Y = 1, Z = 0 }
 local walks, back = mindOf(2).walks, false
 for _ = 1, 14 do
     hunter.at.X = hunter.at.X == 1000 and 1200 or 1000; steps(1)
@@ -310,17 +342,26 @@ for _ = 1, 14 do
 end
 assert(prey.at.Y == 50000, "must not move the downed")
 assert(back, "must give up when it cannot get there")
-prey.dead = true; steps(2); other.at = { X = 2000, Y = 50000 }
+prey.dead = true; steps(2); other.at = { X = 2000, Y = 50000, Z = 0 }
 hunter.bIsDowned = true; local walked = mindOf(3).walks; steps(2); assert(mindOf(3).walks > walked, "a downed bot must be finished by another")
 hunter.dead = true; steps(2); other.dead = true
-other.dead, other.at = false, { X = 0, Y = 0 }; controller.Pawn.bIsDowned = true; here = 100; steps(2)
+other.dead, other.at = false, { X = 0, Y = 0, Z = 0 }; controller.Pawn.bIsDowned = true; here = 100; other.at.Z = 1000; steps(1); assert(mindOf(3).bites == 0, "height counts too"); other.at.Z = 0; steps(2)
 assert(mindOf(3).bites == 1 and controller.Pawn.fed, "must finish the player too")
 controller.Pawn.dead = true; steps(2); assert(mindOf(3).running == fight, "must fight again after finishing the player")
+map = "World /Game/ML_Boot"; steps(1)
+-- losing: a new match in which the player dies first
+do
+    local lone = game.LocalPlayers[1]; controller.Pawn.dead, controller.Pawn.bIsDowned = false, false
+    game.LocalPlayers = { lone }; press(3); map = "World /Game/Generated/WorldStreaming/ML_Prague_Streamed.ML_Prague_Streamed"
+    state.HolyIncense = obj { K2_DestroyActor = function() end }; fill()
+    playing = false; steps(1); playing = true; steps(24); assert(counter.alive == 21)
+    controller.Pawn.dead = true; steps(4); assert(losses == 1 and summaries == 0, "must show the defeat once"); steps(4); assert(summaries == 1, "must go on to the summary once"); table.remove(commands)
+end
 map = "World /Game/ML_Boot"; steps(1); game.LocalPlayers = {}; travel = "hub"; steps(2)
 assert(travel and #commands == 3, "must keep the request until the player exists")
 game.LocalPlayers[1] = obj { PlayerController = controller }; steps(3)
 assert(not travel and #commands == 4 and commands[4] == "open /Game/Maps/Elysium/ML_Elysium?game=Tutorial", "must travel once")
-travel = "prague?Ticket=a-b?CharId=3"; steps(3); assert(commands[5] == "open /Game/Generated/WorldStreaming/ML_Prague_Streamed?game=Tutorial?Ticket=a-b?CharId=3", "must say who is playing")
+wins = 0; travel = "prague?Ticket=a-b?CharId=3"; steps(3); assert(commands[5] == "open /Game/Generated/WorldStreaming/ML_Prague_Streamed?game=Tutorial?Ticket=a-b?CharId=3", "must say who is playing")
 travel = "hub?Ticket=a;quit"; steps(1); assert(not travel and #commands == 5, "must refuse strange options"); table.remove(commands)
 travel = "quit"; steps(1); assert(not travel and #commands == 4, "must ignore unknown maps")
 for _, l in ipairs(logs) do assert(not l:find("error"), l) end

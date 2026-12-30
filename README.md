@@ -26,7 +26,7 @@ The official servers shut down on April 28, 2026. The idea is a local server tha
 | Cosmetics | The server gives all 2,031 of them (outfits, hair, tattoos, emotes, cards) and the game accepts them; your looks are saved, come back after a restart and show in the match (in the wardrobe, click a piece twice to equip it). Pieces are limited by clan and body type, as in the original |
 | Season, battle pass and shop | To do |
 | Steam achievements | Under investigation |
-| Prague with bots | Opens on a random street with 20 bots of mixed skill that fight; no civilians or soldiers yet |
+| Prague with bots | Opens on a random street with 20 bots of mixed skill that fight and finish who they down, civilians to feed on and soldiers. The last one standing wins; then come the summary of the match and the hub. No closing red gas yet |
 | Battle royale rules | Under investigation |
 
 The plan and the findings are in [docs/PLAN.md](docs/PLAN.md).
