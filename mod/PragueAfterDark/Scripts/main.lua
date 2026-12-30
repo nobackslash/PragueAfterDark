@@ -1,5 +1,5 @@
 -- PragueAfterDark: shortcuts to places in the offline game (runs on UE4SS).
---   F1 bot arena   F2 add bots   F3 Prague (experimental)   F4 hub   F5 tutorial
+--   F1 bot arena   F2 add bots   F3 Prague   F4 hub   F5 tutorial
 -- The game logs in to the local server by itself. When it asks for a place to play,
 -- the server leaves the map's name in TRAVEL_FILE and this mod opens it.
 -- Game functions are only called on the game thread, once per timer step.
@@ -9,9 +9,12 @@ local UEHelpers = require("UEHelpers")
 local INTERVAL_MS = 2000
 local MOVIE_MS = 250      -- how often to look for the opening movie
 local SPAWN_WAIT = 6     -- seconds in the arena before adding bots
+local CITY_WAIT = 8      -- seconds for the streets around the player to load in Prague
 local BOTS = 5
 local MAX_PLAYERS = 32  -- the game allows 8 local players, and bots count
 local GAS_SIZE = 1000000 -- circumference of the safe area, in centimeters
+local STUCK_WAIT = 14    -- seconds a bot may stay in one place in the city
+local FAR = 4000         -- bots closer to the player than this are never moved, in centimeters
 local DISTANCE = 1500    -- from the player to the new bots, in centimeters
 local TRAVEL_FILE = (os.getenv("TEMP") or ".") .. "\\PragueAfterDark-travel.txt"
 local MAPS = {
@@ -28,9 +31,13 @@ local botsAdded = false
 local firstBot = nil     -- position of our first bot among the local players
 local placed = 0         -- position of the last bot already put near the player
 local awake = {}         -- bots whose behavior was logged
+local still = {}         -- where and since when each bot has stayed in one place
 local armed = {}         -- bots that already got their weapon
 local ownMap = nil       -- last map this mod opened; the real tutorial is not one
 local movieSkipped = false
+local arrivedAt = nil    -- when the player was taken to a street in Prague
+local ownGas = false     -- this map already has our red gas
+local released = false   -- the player can move in Prague
 
 local function log(text) print("[PragueAfterDark] " .. text .. "\n") end
 
@@ -109,6 +116,68 @@ local function silenceTutorial()
     log("tutorial missions silenced")
 end
 
+-- The places where players are born in Prague's matches, closest to a point first.
+local function birthplaces(center)
+    local places = {}
+    for _, start in ipairs(FindAllOf("TBP_PlayerStart_C") or {}) do
+        if valid(start) then
+            local at = start:K2_GetActorLocation()
+            local distance = (at.X - center.X) ^ 2 + (at.Y - center.Y) ^ 2 + (at.Z - center.Z) ^ 2
+            places[#places + 1] = { X = at.X, Y = at.Y, Z = at.Z, distance = distance }
+        end
+    end
+    table.sort(places, function(a, b) return a.distance < b.distance end)
+    return places
+end
+
+-- Bots choose where to walk by asking the red gas which places are safe, and without it
+-- they never find a destination. The arena has no gas, so it gets a hidden one with no
+-- waves, which makes every place safe. Bots also search only as far as the size of the
+-- gas, which is -1 before the first wave, so it gets a size larger than the arena.
+-- Prague comes with the tutorial's gas, which leaves only the streets around the sewer free;
+-- ours replaces it.
+local function addGas()
+    local world = UEHelpers.GetWorld()
+    local state = valid(world) and world.GameState
+    if ownGas or not valid(state) then return end
+    local old = state.HolyIncense:Get()
+    if valid(old) and not onOwnMap() then return end  -- the real tutorial needs its gas
+    local origin = { X = 0, Y = 0, Z = 0 }
+    local gas = world:SpawnActor(StaticFindObject("/Script/Tiger.TigerHolyIncense"), origin, { Pitch = 0, Yaw = 0, Roll = 0 })
+    if not valid(gas) then return log("could not create the red gas") end
+    gas:SetActorHiddenInGame(true)
+    gas:SetActorEnableCollision(false)
+    state.HolyIncense = gas
+    ownGas = true
+    if valid(old) then
+        old:K2_DestroyActor()
+        log("red gas of the map removed")
+    end
+    gas.WaveComponent.CurrentCircumference = GAS_SIZE
+    log("red gas ready: " .. tostring(valid(state.HolyIncense:Get())) .. ", size " .. gas.WaveComponent.CurrentCircumference)
+end
+
+-- In Prague the player is born locked in the tutorial's sewer, waiting for a mission to
+-- release them. This moves them to a random birthplace and releases them once it has loaded.
+local function enterCity()
+    if released or not movieSkipped or not onOwnMap() or not ownMap:find("prague", 1, true) then return end
+    local player, mode = human(), UEHelpers.GetGameModeBase()
+    if not (player and valid(player.Pawn) and valid(mode)) then return end
+    if not arrivedAt then
+        local places = birthplaces(player.Pawn:K2_GetActorLocation())
+        if #places == 0 then return end
+        local spot = places[math.random(#places)]
+        arrivedAt = os.time()
+        guarded(addGas)
+        local moved = player.Pawn:K2_TeleportTo({ X = spot.X, Y = spot.Y, Z = spot.Z + 50 }, { Pitch = 0, Yaw = 0, Roll = 0 })
+        log(("taken to the city: %d %d %d %s"):format(spot.X // 1, spot.Y // 1, spot.Z // 1, tostring(moved)))
+    elseif os.time() - arrivedAt >= CITY_WAIT then
+        released = true
+        mode:UnlockPlayer()
+        log("player released in the city")
+    end
+end
+
 -- The tutorial mode plays its opening movie on every map. This ends it the way the game's
 -- own skip key does, so the mode goes on normally. The real tutorial keeps its movie.
 local function skipMovie()
@@ -122,24 +191,6 @@ local function skipMovie()
             return
         end
     end
-end
-
--- Bots choose where to walk by asking the red gas which places are safe, and without it
--- they never find a destination. The arena has no gas, so it gets a hidden one with no
--- waves, which makes every place safe. Bots also search only as far as the size of the
--- gas, which is -1 before the first wave, so it gets a size larger than the arena.
-local function addGas()
-    local world = UEHelpers.GetWorld()
-    local state = valid(world) and world.GameState
-    if not valid(state) or valid(state.HolyIncense:Get()) then return end
-    local origin = { X = 0, Y = 0, Z = 0 }
-    local gas = world:SpawnActor(StaticFindObject("/Script/Tiger.TigerHolyIncense"), origin, { Pitch = 0, Yaw = 0, Roll = 0 })
-    if not valid(gas) then return log("could not create the red gas") end
-    gas:SetActorHiddenInGame(true)
-    gas:SetActorEnableCollision(false)
-    state.HolyIncense = gas
-    gas.WaveComponent.CurrentCircumference = GAS_SIZE
-    log("red gas ready: " .. tostring(valid(state.HolyIncense:Get())) .. ", size " .. gas.WaveComponent.CurrentCircumference)
 end
 
 -- Gives a bot the game's own starting weapon and ammunition, as the match does when a
@@ -176,7 +227,38 @@ local function addBots()
     return true
 end
 
--- Puts each new bot in a circle around the player, once its body exists, and keeps it
+-- In the arena bots stand in a circle around the player; in the city, where that could be
+-- inside a wall, they take the closest birthplaces, except the player's own.
+local function botSpot(i, center)
+    local places = released and birthplaces(center) or {}
+    if #places > 1 then
+        local place = places[(i - firstBot) % (#places - 1) + 2]
+        return { X = place.X, Y = place.Y, Z = place.Z + 50 }
+    end
+    local angle = i * 2 * math.pi / BOTS
+    return { X = center.X + DISTANCE * math.cos(angle), Y = center.Y + DISTANCE * math.sin(angle), Z = center.Z + 100 }
+end
+
+local function apart(a, b) return math.sqrt((a.X - b.X) ^ 2 + (a.Y - b.Y) ^ 2) end
+
+-- A bot can be born where the city has not loaded, or get caught on something. If it stays
+-- in one place, out of the player's sight, it tries another of the ten closest birthplaces.
+local function unstick(i, bot, center)
+    if not released or bot.Pawn:IsDead() then return end
+    local at, rest = bot.Pawn:K2_GetActorLocation(), still[i]
+    if not rest or apart(at, rest) > 100 then
+        still[i] = { X = at.X, Y = at.Y, since = os.time() }
+    elseif os.time() - rest.since >= STUCK_WAIT and apart(at, center) > FAR then
+        local places = birthplaces(center)
+        if #places < 2 then return end
+        local place = places[math.random(2, math.min(#places, 11))]
+        bot.Pawn:K2_TeleportTo({ X = place.X, Y = place.Y, Z = place.Z + 50 }, { Pitch = 0, Yaw = 0, Roll = 0 })
+        still[i] = nil
+        log("bot " .. i .. " was stuck and moved")
+    end
+end
+
+-- Puts each new bot near the player, once its body exists, and keeps it
 -- fighting: the tutorial mode gives bots a behavior that stands still, and the one real
 -- matches use is stored in their controller. Asking for the current behavior does nothing.
 -- Bots created by the game's own tutorial are left alone.
@@ -188,11 +270,10 @@ local function guideBots()
         local bot = game.LocalPlayers[i].PlayerController
         if valid(bot) and valid(bot.Pawn) then
             if i > placed then
-                local center, angle = player.Pawn:K2_GetActorLocation(), i * 2 * math.pi / BOTS
-                local spot = { X = center.X + DISTANCE * math.cos(angle), Y = center.Y + DISTANCE * math.sin(angle), Z = center.Z + 100 }
-                bot.Pawn:K2_TeleportTo(spot, { Pitch = 0, Yaw = 0, Roll = 0 })
+                bot.Pawn:K2_TeleportTo(botSpot(i, player.Pawn:K2_GetActorLocation()), { Pitch = 0, Yaw = 0, Roll = 0 })
                 placed = i
             end
+            guarded(unstick, i, bot, player.Pawn:K2_GetActorLocation())
             if not armed[i] then
                 armed[i] = true  -- even if it fails, so it is not repeated
                 guarded(arm, i, bot)
@@ -230,10 +311,13 @@ local function step()
     local map = currentMap()
     if map ~= lastMap then
         lastMap, since, botsAdded = map, os.time(), false
-        firstBot, placed, awake, armed = nil, 0, {}, {}
+        firstBot, placed, awake, armed, still = nil, 0, {}, {}, {}
+        arrivedAt, released, ownGas = nil, false, false
         log("map: " .. map)
     end
-    if not botsAdded and os.time() - since >= SPAWN_WAIT and map:find("gym_botarena", 1, true) then
+    guarded(enterCity)
+    local inArena = os.time() - since >= SPAWN_WAIT and map:find("gym_botarena", 1, true)
+    if not botsAdded and (inArena or released) then
         botsAdded = true  -- even if it fails halfway, so bots do not pile up
         botsAdded = addBots()
     end

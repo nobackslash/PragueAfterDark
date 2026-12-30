@@ -8,7 +8,7 @@ local viewport = obj { MaxSplitscreenPlayers = 4 }
 local controller = obj { Pawn = null }
 local game = obj { LaunchTutorialNative = function() tutorials = tutorials + 1 end, LocalPlayers = {} }
 
-local moved, removed, minds = 0, 0, {}
+local moved, removed, minds, places = 0, 0, {}, {}
 local tutorialMode = true
 local fight = obj { GetFullName = function() return "B_AIPlayer" end }
 local function newMind()
@@ -36,8 +36,9 @@ local objectives = obj {
     GetVisibility = function(self) return self.visibility or 0 end,
     SetVisibility = function(self, v) self.visibility = v; hidden = hidden + 1 end,
 }
-local listening = true
+local listening, unlocked = true, 0
 local mode = obj {
+    UnlockPlayer = function() unlocked = unlocked + 1 end,
     OnTutorialStart = { Clear = function() listening = false end },
     ObjectiveTracker = objectives,
     IsA = function() return tutorialMode end,
@@ -45,7 +46,9 @@ local mode = obj {
         bots = bots + 1
         local combat = obj { GetDefaultRangedItem = function() return pistol end, GetDefaultRangedStartingAmmo = function() return 36 end }
         local inventory = obj { AddToInventory = function(_, item, _, count) assert(item == pistol and count == 36); weapons = weapons + 1 end }
-        local pawn = obj { CombatComponent = combat, InventoryComponent = inventory, K2_TeleportTo = function(_, spot) assert(spot.X and spot.Z == 100); moved = moved + 1; return true end }
+        local pawn
+        pawn = obj { CombatComponent = combat, InventoryComponent = inventory, at = { X = 0, Y = 0 }, IsDead = function(self) return self.dead end,
+            K2_GetActorLocation = function(self) return self.at end, K2_TeleportTo = function(_, spot) pawn.at = spot; assert(spot.X and spot.Z == 100); moved = moved + 1; places[spot.X] = true; return true end }
         game.LocalPlayers[#game.LocalPlayers + 1] = obj { PlayerController = obj {
             Pawn = pawn, LocalAIController = newMind(),
             EquipWeaponForSlot = function() equipped = equipped + 1; return true end,
@@ -82,7 +85,14 @@ local movies = {
         CancelPlayback = function() assert(not listening, "must silence the tutorial before the movie ends"); skipped = skipped + 1; playing = false end,
     },
 }
-FindAllOf = function(class) assert(class == "TBP_UI_MoviePlayer_C"); return movies end
+local starts = {}
+for i, x in ipairs({ 9000, 1000, 5000 }) do
+    starts[i] = obj { K2_GetActorLocation = function() return { X = x, Y = 0, Z = 50 } end }
+end
+FindAllOf = function(class)
+    if class == "TBP_PlayerStart_C" then return starts end
+    assert(class == "TBP_UI_MoviePlayer_C"); return movies
+end
 StaticFindObject = function() return obj() end
 RegisterKeyBind = function(k, f) keys[k] = f end
 Key = { F1 = 1, F2 = 2, F3 = 3, F4 = 4, F5 = 5 }
@@ -125,7 +135,28 @@ assert(gases == 1, "must keep the red gas that exists")
 tutorialMode = false; press(2); assert(bots == 10, "other game modes cannot add bots"); tutorialMode = true
 press(3); assert(commands[3] == "open /Game/Generated/WorldStreaming/ML_Prague_Streamed?game=Tutorial")
 assert(removed == 10 and #game.LocalPlayers == 1, "bots must leave before the map changes")
-game.LocalPlayers[1] = nil; travel = "hub"; steps(2)
+playing = false; map = "World /Game/Generated/WorldStreaming/ML_Prague_Streamed.ML_Prague_Streamed"
+local here = 0
+controller.Pawn = obj {
+    K2_GetActorLocation = function() return { X = here, Y = 0, Z = 50 } end,
+    K2_TeleportTo = function(_, spot) here = spot.X; return true end,
+}
+steps(3); assert(here == 0 and unlocked == 0, "must wait for the movie in Prague")
+local destroyed = 0
+state.HolyIncense = obj { K2_DestroyActor = function() destroyed = destroyed + 1 end }
+playing, places = true, {}; steps(1); assert(skipped == 2)
+steps(2); assert(here >= 1000 and unlocked == 0 and bots == 10, "must reach the city before the release")
+steps(8); assert(unlocked == 1 and bots == 15, "must release the player once and then add bots")
+assert(not places[here] and next(places), "bots must take other birthplaces")
+moved = 0; local stuck = game.LocalPlayers[2].PlayerController.Pawn
+for i = 2, 6 do game.LocalPlayers[i].PlayerController.Pawn.dead = true end
+steps(12); assert(moved == 0, "must not move dead bots")
+stuck.dead = false; stuck.at = { X = here + 1000, Y = 0 }
+steps(12); assert(moved == 0, "must not move a bot the player can see")
+stuck.at = { X = here + 90000, Y = 0 }; steps(9)
+assert(moved == 1, "must move a stuck bot once")
+assert(destroyed == 1 and gases == 2 and state.HolyIncense.WaveComponent.CurrentCircumference == 1000000, "must replace the gas of the map once")
+map = "World /Game/ML_Boot"; steps(1); game.LocalPlayers = {}; travel = "hub"; steps(2)
 assert(travel and #commands == 3, "must keep the request until the player exists")
 game.LocalPlayers[1] = obj { PlayerController = controller }; steps(3)
 assert(not travel and #commands == 4 and commands[4] == "open /Game/Maps/Elysium/ML_Elysium?game=Tutorial", "must travel once")

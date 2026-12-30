@@ -24,7 +24,8 @@ Os servidores oficiais fecharam em 28/04/2026. A ideia é um servidor local que 
 | Aviso de fim de partida (mod) | A fazer |
 | Itens, personagens e temporada | A fazer |
 | Conquistas da Steam | Em investigação |
-| Praga e battle royale com bots | Em investigação |
+| Praga com bots | Abre numa rua aleatória com 5 bots; falta testar jogando |
+| Regras de battle royale | Em investigação |
 
 O plano e as descobertas estão em [docs/PLAN.md](docs/PLAN.md) (em inglês).
 
@@ -86,7 +87,7 @@ Se o jogo pedir uma conta, não use uma senha de verdade: nada confere a senha.
 |---|---|
 | F1 | Abre a arena; 5 bots devem aparecer após alguns segundos |
 | F2 | Adiciona mais 5 bots |
-| F3 | Abre Praga (experimental) |
+| F3 | Abre Praga numa rua aleatória; 5 bots aparecem após alguns segundos |
 | F4 | Abre o hub |
 | F5 | Inicia o tutorial |
 

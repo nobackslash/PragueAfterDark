@@ -24,7 +24,8 @@ The official servers shut down on April 28, 2026. The idea is a local server tha
 | End-of-match report (mod) | To do |
 | Items, characters and season | To do |
 | Steam achievements | Under investigation |
-| Prague and battle royale with bots | Under investigation |
+| Prague with bots | Opens on a random street with 5 bots; playing there not tested yet |
+| Battle royale rules | Under investigation |
 
 The plan and the findings are in [docs/PLAN.md](docs/PLAN.md).
 
@@ -86,7 +87,7 @@ If the game asks for an account, do not use a real password: nothing checks it.
 |---|---|
 | F1 | Opens the arena; 5 bots should appear after a few seconds |
 | F2 | Adds 5 more bots |
-| F3 | Opens Prague (experimental) |
+| F3 | Opens Prague on a random street; 5 bots appear after a few seconds |
 | F4 | Opens the hub |
 | F5 | Starts the tutorial |
 
