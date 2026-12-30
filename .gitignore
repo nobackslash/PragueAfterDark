@@ -8,3 +8,7 @@ server/data/
 *.zip
 
 __pycache__/
+
+# Installer data
+/backup/
+/downloads/

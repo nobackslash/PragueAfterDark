@@ -12,8 +12,8 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - [x] Approximate XP curve
 - [x] Answers to the game and mod
 - [x] Read the `.pak` files (names and configuration)
-- [ ] Installer (UE4SS, mod and game configuration)
-- [ ] Back up whatever gets changed and run the first test, recording the game's requests
+- [x] Installer that backs up what it changes and can undo it
+- [ ] First test with the game, recording its requests
 - [ ] Check whether achievements unlock on their own
 - [ ] Report the end of a match to the server
 - [ ] Items, characters, archetypes and season

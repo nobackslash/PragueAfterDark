@@ -16,7 +16,7 @@ The official servers shut down on April 28, 2026. The idea is a local server tha
 | XP curve | Approximation based on player reports |
 | Answers to the game (login, configuration, characters) | Done, not tested in the game |
 | Mod that leads to the hub and the bot arena | Done, tested only in a simulation |
-| Installer (UE4SS and game configuration) | To do |
+| Installer (UE4SS and game configuration) | Done, tested only on a fake game folder |
 | End-of-match report (mod) | To do |
 | Items, characters and season | To do |
 | Steam achievements | Under investigation |
@@ -61,10 +61,24 @@ To move your progress to another computer, stop the server and copy that same fi
 
 `server/data/requests.log` records the game's requests and may contain account data. Review it before sharing.
 
+### Installer (experimental)
+
+**Not tested with the real game yet.** Close the game before using it.
+
+| Command | What it does |
+|---|---|
+| `python pad.py status` | Shows what was found; changes nothing |
+| `python pad.py install` | Downloads UE4SS 4.0.0 from its official repository, then adds it, the mod and the local addresses |
+| `python pad.py play` | Starts the server and opens the game directly, without anti-cheat |
+| `python pad.py uninstall` | Undoes everything `install` did and keeps your progress |
+
 ### Tests
 
 ```powershell
 python -m unittest discover -s server
+```
+```powershell
+python -m unittest test_pad
 ```
 
 The mod test simulates the game and needs Lua installed:
@@ -77,6 +91,7 @@ lua mod/test.lua
 
 | Path | What it is |
 |---|---|
+| `pad.py` | Installs, runs and removes the project |
 | `server/` | Local server and tests. The XP rules are in `progression.json` |
 | `mod/` | Lua mod for [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) |
 | `tools/` | Read-only readers for the `.pak` files and the Steam achievement schema |

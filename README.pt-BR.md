@@ -16,7 +16,7 @@ Os servidores oficiais fecharam em 28/04/2026. A ideia é um servidor local que 
 | Curva de XP | Aproximação baseada em relatos de jogadores |
 | Respostas ao jogo (login, configurações, personagens) | Pronto, sem teste no jogo |
 | Mod que leva ao hub e à arena com bots | Pronto, testado só em simulação |
-| Instalador (UE4SS e configuração do jogo) | A fazer |
+| Instalador (UE4SS e configuração do jogo) | Pronto, testado só numa pasta falsa |
 | Aviso de fim de partida (mod) | A fazer |
 | Itens, personagens e temporada | A fazer |
 | Conquistas da Steam | Em investigação |
@@ -61,10 +61,24 @@ Para levar o progresso a outro computador, pare o servidor e copie esse mesmo ar
 
 `server/data/requests.log` registra os pedidos do jogo e pode conter dados da conta. Revise antes de compartilhar.
 
+### Instalador (experimental)
+
+**Ainda não foi testado com o jogo de verdade.** Feche o jogo antes de usar.
+
+| Comando | O que faz |
+|---|---|
+| `python pad.py status` | Mostra o que foi encontrado; não altera nada |
+| `python pad.py install` | Baixa o UE4SS 4.0.0 do repositório oficial e adiciona ele, o mod e os endereços locais |
+| `python pad.py play` | Inicia o servidor e abre o jogo direto, sem o anti-cheat |
+| `python pad.py uninstall` | Desfaz tudo o que o `install` fez e mantém o seu progresso |
+
 ### Testes
 
 ```powershell
 python -m unittest discover -s server
+```
+```powershell
+python -m unittest test_pad
 ```
 
 O teste do mod simula o jogo e precisa do Lua instalado:
@@ -77,6 +91,7 @@ lua mod/test.lua
 
 | Caminho | O que é |
 |---|---|
+| `pad.py` | Instala, executa e remove o projeto |
 | `server/` | Servidor local e testes. As regras de XP ficam em `progression.json` |
 | `mod/` | Mod em Lua, para o [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) |
 | `tools/` | Leitores dos arquivos `.pak` e do esquema de conquistas da Steam (só leitura) |
