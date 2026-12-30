@@ -1,0 +1,8 @@
+{
+  "_aviso": "APROXIMAÇÃO calibrada com relatos de jogadores (ver docs/PLANO.md). Não são os valores originais da Sharkmob.",
+  "xp_nivel_base": 145,
+  "xp_nivel_curva": 1.36,
+  "xp_por_partida": 100,
+  "xp_por_minuto": 7,
+  "xp_por_abate": 0
+}

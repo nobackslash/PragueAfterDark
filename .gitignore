@@ -1,0 +1,10 @@
+# Dados e registros locais (podem conter dados da conta)
+servidor/dados/
+
+# Arquivos do jogo e binários
+*.pak
+*.exe
+*.dll
+*.zip
+
+__pycache__/
