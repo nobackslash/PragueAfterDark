@@ -38,7 +38,7 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - The game then crashed reading the characters: `CharacterAppearance` must hold a `PersistentAppearance` object, because the game uses an unset pointer when it is missing. Fixed: the login now completes.
 - The game then opens a WebSocket at `/push/ws`. When refused, it shows a network error (`SRV:00000000`). It sends `GameClientRegisterReq` and expects `RegisterRsp`, then sends `GameClientHeartbeatReq` (`server/push.py`). The game now accepts the channel.
 - At the same time it asks for a place with `/session/sessions/placements`. `partysession` is the hub. The real answer is a `Matched` push with the address of a match server, which does not exist offline, so our server leaves the map's name in a temporary file and the mod opens it. This works in the game.
-- The hub with its own game mode closed the game with "Couldn't spawn player" (`SRV`, id 1): it needs `?GameSessionToken=` in the map address and checks it with `gameSessionDsData`. Added, not tested in the game yet. With `?game=Tutorial` (F4) there is no such check.
+- The hub with its own game mode closes the game with "Couldn't spawn player" (`SRV`, id 1). Its `Login` only accepts players registered by the network step before it (`PreLogin`), which a local player never goes through, so no server reply can fix it. A `?GameSessionToken=` made no difference. The hub is opened with `?game=Tutorial` instead, which may lack the hub's own menus (play button). Idea to test: give the tutorial mode the hub's interface through the mod.
 
 Everything below comes from reading the game files. It shows what exists, not that it works.
 

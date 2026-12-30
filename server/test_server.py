@@ -143,15 +143,11 @@ class ServerTest(unittest.TestCase):
 
     def test_matchmaking_asks_the_mod_to_travel(self):
         place = "/session/sessions/placements"
-        for kind, expected in (("partysession", "elysium"), ("gamesession", "arena")):
+        for kind, expected in (("partysession", "hub"), ("gamesession", "arena")):
             self.assertTrue(self.request(place, {"sESSIONTYPE": kind, "matchRequestId": 1})[1]["Ok"])
             self.assertEqual(self.travel.read_text(), expected)
         self.request(place + "/cancel", {"matchRequestId": 1})
         self.assertFalse(self.travel.exists())
-
-    def test_hub_session_is_accepted(self):
-        r = self.request("/playerdata/gameSessionDsData", {"gameSessionToken": "local"})[1]
-        self.assertEqual((r["Ok"], r["GameSessionId"], json.loads(r["DsSettings"])), (True, "local-session", {}))
 
     def test_ticket_is_complete(self):
         r = self.request("/playerdata/tickets", {"devPlayerName": "x"})[1]

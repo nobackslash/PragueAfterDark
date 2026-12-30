@@ -145,7 +145,7 @@ class Server(ThreadingHTTPServer):
             return
         # The game calls the hub a "party session"; anything else is a match.
         kind = next((v for k, v in request.items() if k.lower() == "sessiontype"), "")
-        self.travel_file.write_text("elysium" if kind == "partysession" else "arena", encoding="ascii")
+        self.travel_file.write_text("hub" if kind == "partysession" else "arena", encoding="ascii")
 
 
 def main():

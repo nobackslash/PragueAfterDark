@@ -43,10 +43,10 @@ map = "World /Game/Gym_BotArena"; steps(5); assert(bots == 0, "must wait for the
 controller.Pawn = obj(); steps(5); assert(bots == 5, "must add bots once")
 press(2); assert(bots == 10)
 press(3); assert(commands[3] == "open /Game/Generated/WorldStreaming/ML_Prague_Streamed")
-game.LocalPlayers[1] = nil; travel = "elysium"; steps(2)
+game.LocalPlayers[1] = nil; travel = "hub"; steps(2)
 assert(travel and #commands == 3, "must keep the request until the player exists")
 game.LocalPlayers[1] = obj { PlayerController = controller }; steps(3)
-assert(not travel and #commands == 4 and commands[4] == "open /Game/Maps/Elysium/ML_Elysium?GameSessionToken=local", "must travel once")
+assert(not travel and #commands == 4 and commands[4] == "open /Game/Maps/Elysium/ML_Elysium?game=Tutorial", "must travel once")
 travel = "quit"; steps(1); assert(not travel and #commands == 4, "must ignore unknown maps")
 for _, l in ipairs(logs) do assert(not l:find("error"), l) end
 io.write("mod: ok\n")

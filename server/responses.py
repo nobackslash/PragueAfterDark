@@ -230,10 +230,6 @@ def _route(path, query, profile):
         return season()
     if c.startswith("/loginqueue/"):
         return ok(Token=TOKEN, EstimatedTimeInSeconds=0)
-    if path.endswith("/gameSessionDsData"):  # the hub checks the GameSessionToken given by the mod
-        return ok(GameSessionPlayerCount=1, GameSessionId="local-session", GroupSize=1,
-                  GameSessionBotCount=0, GameSessionMaxPlayerCount=1, DsSettings="{}",
-                  BotfillingConfig="{}", GameModeId="br_solo", GameModeName="Solo")
     if c == "/matchmakingData/token":
         return ok(MatchmakingDataToken=TOKEN)
     if c in ("/session/sessions/placements", "/session/sessions/placements/cancel"):

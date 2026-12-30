@@ -11,8 +11,8 @@ local SPAWN_WAIT = 6     -- seconds in the arena before adding bots
 local BOTS = 5
 local TRAVEL_FILE = (os.getenv("TEMP") or ".") .. "\\PragueAfterDark-travel.txt"
 local MAPS = {
-    -- The hub's own game mode closes the game when there is no session token.
-    elysium = "/Game/Maps/Elysium/ML_Elysium?GameSessionToken=local",
+    -- The hub's own game mode only accepts players who connect over the network; for a
+    -- local player it closes the game ("Couldn't spawn player"). The tutorial mode works.
     hub = "/Game/Maps/Elysium/ML_Elysium?game=Tutorial",
     arena = "/Game/Maps/BenchmarkLevels/Gym_BotArena?game=Tutorial",
     prague = "/Game/Generated/WorldStreaming/ML_Prague_Streamed",
