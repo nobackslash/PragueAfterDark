@@ -35,8 +35,9 @@ def ok(**fields):
 # ---- Player ----
 
 def character(number):
-    # Without appearance data the game falls back to the archetype's starter look.
-    return {"CharacterId": number, "Data": "", "LastUsedAt": 0}
+    # With the archetype but no appearance, the game fills in the starter look.
+    data = {"ArchetypeType": f"ETigerPowerKitType::{ARCHETYPES[number - 1]}"}
+    return {"CharacterId": number, "Data": json.dumps(data), "LastUsedAt": 0}
 
 
 def player(profile):
@@ -57,7 +58,7 @@ def player(profile):
             "PremiumCurrencyBalance": profile["premium_currency"],
         },
         Data="{}",
-        CardData="0 0 0",
+        CardData="{}",  # must be JSON; without the card ids the game uses its defaults
         Banned=False, BanReason=0, BanEndsAt="",
         Muted=False, MutedReason=0, MutedEndsAt="",
     )

@@ -96,6 +96,13 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(r["Character"]["CharacterId"], 3)
         self.assertEqual(self.request("/player/characters/99")[0], 200)
 
+    def test_nested_json_can_be_read(self):
+        r = self.request("/playerdata/player")[1]
+        self.assertEqual((json.loads(r["Data"]), json.loads(r["CardData"])), ({}, {}))
+        found = [json.loads(c["Data"])["ArchetypeType"]
+                 for c in self.request("/playerdata/player/characters")[1]["Characters"]]
+        self.assertEqual(found, [f"ETigerPowerKitType::{name}" for name in ARCHETYPES])
+
     def test_ticket_is_complete(self):
         r = self.request("/playerdata/tickets", {"devPlayerName": "x"})[1]
         for field in ("Ticket", "PlayerId", "SharkmobUserName", "DesiredRefreshIntervalMinutes"):

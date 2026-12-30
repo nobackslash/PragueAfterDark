@@ -32,7 +32,8 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - With `steam_appid.txt` next to it, the executable enters a developer mode and leaves Steam off, so the login stops with a "Steam is not running" message. Its own option `-SetPlatformOSS=steam` turns Steam on and the login goes further.
 - The account screen fails with a network error (curl 35): its login library requires HTTPS with a trusted certificate. Adding ours to the game's `cacert.pem` does not work, because the game checks that file and closes with "cacert.pem contents has been changed". We leave the file alone.
 - The game has an option, `-DisableSharkmobAccounts`, that turns that account off. With it, the game skips the account form and shows a "development login" screen with one button. That button asks for `/playerdata/tickets`.
-- The button first failed with "Internal error" because our ticket had the wrong fields. The replies for ticket, player, characters, season and game modes now follow the formats in the executable (not tested in the game yet).
+- The button first failed with "Internal error" because our ticket had the wrong fields. The replies for ticket, player, characters, season and game modes now follow the formats in the executable. The ticket is now accepted.
+- The next request, `/playerdata/player`, still gave "Internal error": `CardData` must be JSON text. Fixed, not tested in the game yet.
 
 Everything below comes from reading the game files. It shows what exists, not that it works.
 
@@ -56,7 +57,7 @@ Everything below comes from reading the game files. It shows what exists, not th
 **Reply formats**
 - The player level is read from `GenericExps["player"]`, with `Level` and `Exp`. Archetypes use `Arch_1` to `Arch_8`.
 - Season and game mode settings travel as JSON text inside a `Config` field.
-- When a character has no valid appearance, the game uses the archetype's starter look.
+- A character needs `ArchetypeType` inside its `Data` text, or the game ignores it. When it has no valid appearance, the game uses the archetype's starter look.
 
 **Character selection**
 - Arena Revival reports it as broken offline, which keeps battle royale from opening.
