@@ -13,7 +13,9 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - [x] Answers to the game and mod
 - [x] Read the `.pak` files (names and configuration)
 - [x] Installer that backs up what it changes and can undo it
-- [ ] First test with the game, recording its requests
+- [x] First test with the game: tutorial, hub and arena load
+- [ ] Bots in the arena
+- [ ] Let the game finish its own login, then find what the matchmaking button needs
 - [ ] Check whether achievements unlock on their own
 - [ ] Report the end of a match to the server
 - [ ] Items, characters, archetypes and season
@@ -22,7 +24,12 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 
 ## Findings
 
-These come from reading the game files. They show what exists, not that it works. **Nothing has been tested in the game yet.**
+**Tested in the game (2026-12-30)**
+- The game opens without anti-cheat, plays the tutorial, and loads the hub and the arena.
+- It asks our server for the regions, the client version and the login queue. Then the mod opened the hub, which may have cut the login short. No player data was requested, so the level does not reach the game yet.
+- The arena opens empty: bots must be created by a separate call. The function `Server_SpawnBots` on the player controller is complete in the released executable, and the mod now calls it (not tested yet).
+
+Everything below comes from reading the game files. It shows what exists, not that it works.
 
 **Achievements**
 - There are 35, each tied to a `STAT_ACH_*` stat and set up for Steam in the game's own configuration.

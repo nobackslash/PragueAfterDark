@@ -44,6 +44,10 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual((self.bin / "ue4ss/Mods/mods.txt").read_text(), pad.MODS_TXT)
         self.assertTrue((self.bin / "ue4ss/Mods/PragueAfterDark/Scripts/main.lua").exists())
         self.assertIn('BaseUrlLive="http://127.0.0.1:8080"', (self.config / "Online.ini").read_text())
+        script = self.bin / "ue4ss/Mods/PragueAfterDark/Scripts/main.lua"
+        script.write_text("old")
+        pad.update_mod(self.bin)
+        self.assertNotEqual(script.read_text(encoding="utf-8"), "old")
         (self.bin / "ue4ss/UE4SS.log").write_text("log")
         self.run_quiet(pad.uninstall)
         self.assertEqual(snapshot(self.game), before)

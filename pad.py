@@ -162,6 +162,20 @@ def save_state(state):
     temporary.replace(BACKUP / "state.json")
 
 
+def mod_files():
+    mod = ROOT / "mod" / "PragueAfterDark"
+    return {"ue4ss/Mods/PragueAfterDark/" + p.relative_to(mod).as_posix(): p.read_bytes()
+            for p in mod.rglob("*.lua")}
+
+
+def update_mod(folder):
+    """Copy the current mod over the installed one; uninstall removes the whole ue4ss folder."""
+    for name, data in mod_files().items():
+        target = folder / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+
+
 def files_to_install():
     files = {"steam_appid.txt": APP_ID.encode()}
     with zipfile.ZipFile(ue4ss_zip()) as z:
@@ -169,9 +183,7 @@ def files_to_install():
             if not item.is_dir():
                 files[item.filename.replace("\\", "/")] = z.read(item)
     files["ue4ss/Mods/mods.txt"] = MODS_TXT.encode()
-    mod = ROOT / "mod" / "PragueAfterDark"
-    for path in mod.rglob("*.lua"):
-        files["ue4ss/Mods/PragueAfterDark/" + path.relative_to(mod).as_posix()] = path.read_bytes()
+    files.update(mod_files())
     return files
 
 
@@ -269,6 +281,7 @@ def play(game):
         raise Problem("Run install first.")
     if game_running():
         raise Problem("The game is already open.")
+    update_mod(folder)
     server = subprocess.Popen([sys.executable, str(ROOT / "server" / "server.py")])
     try:
         for _ in range(50):

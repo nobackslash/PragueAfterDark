@@ -6,7 +6,7 @@ A fan project to play **Vampire: The Masquerade - Bloodhunt** offline with real 
 
 The official servers shut down on April 28, 2026. The idea is a local server that takes over their role.
 
-> **Work in progress.** The local server passes its own tests but has not been tested with the game yet. You cannot play with this project yet.
+> **Work in progress.** The game opens offline, and the tutorial, the hub and the arena load. Bots, XP and saving do not work in the game yet.
 
 ## Status
 
@@ -14,9 +14,11 @@ The official servers shut down on April 28, 2026. The idea is a local server tha
 |---|---|
 | New account, XP, levels and saving | Done, not tested in the game |
 | XP curve | Approximation based on player reports |
-| Answers to the game (login, configuration, characters) | Done, not tested in the game |
-| Mod that leads to the hub and the bot arena | Done, tested only in a simulation |
-| Installer (UE4SS and game configuration) | Done, tested only on a fake game folder |
+| Answers to the game (login, configuration, characters) | Partly tested: the game accepts the first ones |
+| Mod that leads to the tutorial, the hub and the arena | Works in the game |
+| Bots in the arena | Done, not tested in the game |
+| Matchmaking button | To do |
+| Installer (UE4SS and game configuration) | Works; undo tested only on an install without playing |
 | End-of-match report (mod) | To do |
 | Items, characters and season | To do |
 | Steam achievements | Under investigation |
@@ -63,7 +65,7 @@ To move your progress to another computer, stop the server and copy that same fi
 
 ### Installer (experimental)
 
-**Not tested with the real game yet.** Close the game before using it.
+Close the game before using it.
 
 | Command | What it does |
 |---|---|
@@ -71,6 +73,15 @@ To move your progress to another computer, stop the server and copy that same fi
 | `python pad.py install` | Downloads UE4SS 4.0.0 from its official repository, then adds it, the mod and the local addresses |
 | `python pad.py play` | Starts the server and opens the game directly, without anti-cheat. Double-clicking `play.bat` does the same |
 | `python pad.py uninstall` | Undoes everything `install` did and keeps your progress |
+
+### Keys in the game
+
+| Key | What it does |
+|---|---|
+| F1 | Opens the arena; 5 bots should appear after a few seconds |
+| F2 | Adds 5 more bots |
+| F3 | Opens Prague (experimental) |
+| F4 | Opens the hub |
 
 ### Tests
 

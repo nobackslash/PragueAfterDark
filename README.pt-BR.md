@@ -6,7 +6,7 @@ Projeto de fã para jogar **Vampire: The Masquerade - Bloodhunt** offline, com p
 
 Os servidores oficiais fecharam em 28/04/2026. A ideia é um servidor local que assuma o papel deles.
 
-> **Em desenvolvimento.** O servidor local passa nos próprios testes, mas ainda não foi testado com o jogo. Ainda não dá para jogar com este projeto.
+> **Em desenvolvimento.** O jogo abre offline, e o tutorial, o hub e a arena carregam. Bots, XP e gravação ainda não funcionam no jogo.
 
 ## Situação
 
@@ -14,9 +14,11 @@ Os servidores oficiais fecharam em 28/04/2026. A ideia é um servidor local que 
 |---|---|
 | Conta nova, XP, nível e gravação | Pronto, sem teste no jogo |
 | Curva de XP | Aproximação baseada em relatos de jogadores |
-| Respostas ao jogo (login, configurações, personagens) | Pronto, sem teste no jogo |
-| Mod que leva ao hub e à arena com bots | Pronto, testado só em simulação |
-| Instalador (UE4SS e configuração do jogo) | Pronto, testado só numa pasta falsa |
+| Respostas ao jogo (login, configurações, personagens) | Testado em parte: o jogo aceita as primeiras |
+| Mod que leva ao tutorial, ao hub e à arena | Funciona no jogo |
+| Bots na arena | Pronto, sem teste no jogo |
+| Botão de matchmaking | A fazer |
+| Instalador (UE4SS e configuração do jogo) | Funciona; desfazer testado só numa instalação sem jogar |
 | Aviso de fim de partida (mod) | A fazer |
 | Itens, personagens e temporada | A fazer |
 | Conquistas da Steam | Em investigação |
@@ -63,7 +65,7 @@ Para levar o progresso a outro computador, pare o servidor e copie esse mesmo ar
 
 ### Instalador (experimental)
 
-**Ainda não foi testado com o jogo de verdade.** Feche o jogo antes de usar.
+Feche o jogo antes de usar.
 
 | Comando | O que faz |
 |---|---|
@@ -71,6 +73,15 @@ Para levar o progresso a outro computador, pare o servidor e copie esse mesmo ar
 | `python pad.py install` | Baixa o UE4SS 4.0.0 do repositório oficial e adiciona ele, o mod e os endereços locais |
 | `python pad.py play` | Inicia o servidor e abre o jogo direto, sem o anti-cheat. Dois cliques em `play.bat` fazem o mesmo |
 | `python pad.py uninstall` | Desfaz tudo o que o `install` fez e mantém o seu progresso |
+
+### Teclas no jogo
+
+| Tecla | O que faz |
+|---|---|
+| F1 | Abre a arena; 5 bots devem aparecer após alguns segundos |
+| F2 | Adiciona mais 5 bots |
+| F3 | Abre Praga (experimental) |
+| F4 | Abre o hub |
 
 ### Testes
 
