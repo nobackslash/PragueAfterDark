@@ -107,6 +107,7 @@ local function parts(n)
 end
 local tutorialClass, hubClass = parts("match"), parts("TBP_ElysiumHUD")
 local loaded = false
+StaticConstructObject = function(_, outer) return obj { outer = outer } end
 StaticFindObject = function(path)
     if path:find("Default__TBP") and not loaded then return null end
     return path:find("Default__TBP_Tutorial") and tutorialClass or path:find("Default__TBP_Elysium") and hubClass or obj()
@@ -185,7 +186,11 @@ press(6); steps(1); assert(minds[1].BotDifficulty == 0.3); press(6); steps(1); a
 assert(counter.visible == 0 and #searches == 2, "must leave matches alone")
 assert(weapons == 5 and equipped == 5, "must arm each bot once")
 assert(gifts == 1, "must give the player the starting weapon once"); gun = true
-for i = 2, 6 do assert(not game.LocalPlayers[i].PlayerController.DamageFeedbackComponent, "must hide the damage caused by bots") end
+for i = 2, 6 do
+    local feedback = game.LocalPlayers[i].PlayerController.DamageFeedbackComponent
+    -- none at all closes the game, and so does one without a world
+    assert(feedback and feedback.outer == world, "bots need a damage component that belongs to the world")
+end
 assert(gases == 1 and state.HolyIncense.hidden, "must create the hidden red gas")
 assert(state.HolyIncense.WaveComponent.CurrentCircumference == 1000000, "must give the gas a size")
 press(2); steps(2); assert(bots == 10 and weapons == 10)

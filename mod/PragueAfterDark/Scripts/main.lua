@@ -401,8 +401,13 @@ local function guideBots()
             if not armed[i] then
                 armed[i] = true  -- even if it fails, so it is not repeated
                 -- Bots play on this same screen: without this, the numbers of the damage they
-                -- cause show up here and give them away from afar. The game accepts none.
-                bot.DamageFeedbackComponent = nil
+                -- cause show up here and give them away from afar. The game draws nothing for a
+                -- component without an owner, which is what one created in the world itself is.
+                -- It must exist and have a world: without either, the game closes.
+                guarded(function()
+                    local quiet = StaticConstructObject(StaticFindObject("/Script/Tiger.TigerDamageFeedbackComponent"), UEHelpers.GetWorld())
+                    if valid(quiet) then bot.DamageFeedbackComponent = quiet end
+                end)
                 guarded(arm, i, bot)
             end
             local mind = bot.LocalAIController
