@@ -1,4 +1,4 @@
-![PragueAfterDark: lua vermelha sobre os telhados de Praga](server/assets/welcome.png)
+![PragueAfterDark: lua vermelha sobre os telhados de Praga](assets/brand/github-banner.png)
 
 [English](README.md) | **Português**
 

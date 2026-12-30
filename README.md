@@ -1,4 +1,4 @@
-![PragueAfterDark: a red moon over the Prague skyline](server/assets/welcome.png)
+![PragueAfterDark: a red moon over the Prague skyline](assets/brand/github-banner.png)
 
 **English** | [Português](README.pt-BR.md)
 

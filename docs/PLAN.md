@@ -40,6 +40,7 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - [ ] Blood resonance of the civilians, with its bonus when feeding
 - [ ] Breaking the Masquerade: using powers in front of humans marks the player on the map
 - [ ] The most wanted player
+- [ ] The kill feed and the count of kills. The game has both (`SetDisableKillFeed` in its options, `SetKillCount` in the counter), but nothing shows in our matches
 - [ ] Chests with weapons and armor around Prague
 - [ ] Trios, with bots as teammates who can revive the player
 - [ ] A launcher anyone can download: it finds the game on Steam (or asks for its folder), backs up and installs, starts the game, and on uninstall puts everything back and removes itself. `pad.py` already does the finding, the backup, the install and the undoing; what is missing is a window and a single program that does not need Python. It must not carry game files
@@ -161,7 +162,16 @@ Red moon over a dark Prague skyline, with a few lit windows. Every image is our 
 | Lit windows | `#C4803C` |
 | Main text | `#F0E4E0` |
 
-Titles use bold Georgia. First image: `server/assets/welcome.png` (1720x880, the size of the game's own popup image).
+Titles use bold Garamond. `python tools/make_banner.py` draws the whole kit into `assets/brand/`:
+
+| File | Size | Use |
+|---|---|---|
+| `game-banner.png` | 1720x880 | The game's popup, the size of its own image; copied to `server/assets/welcome.png` |
+| `github-banner.png` | 1720x720 | Top of the READMEs |
+| `github-social.png` | 1280x640 | Social preview in the GitHub repository settings |
+| `thumbnail.png` | 1280x720 | Thumbnail |
+| `icon.ico`, `icon.png` | 16 to 256, 512 | Launcher |
+| `background.png` | 1720x880 | The art without the title, for the launcher window |
 
 ## Rules
 
