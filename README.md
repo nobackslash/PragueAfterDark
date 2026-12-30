@@ -1,3 +1,5 @@
+![PragueAfterDark: a red moon over the Prague skyline](server/assets/welcome.png)
+
 **English** | [Português](README.pt-BR.md)
 
 # PragueAfterDark

@@ -1,3 +1,5 @@
+![PragueAfterDark: lua vermelha sobre os telhados de Praga](server/assets/welcome.png)
+
 [English](README.md) | **Português**
 
 # PragueAfterDark

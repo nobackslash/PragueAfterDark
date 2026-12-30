@@ -86,6 +86,20 @@ An approximation based on player reports in a [PSNProfiles thread](https://forum
 
 XP per kill is set to zero and should be revisited, since the executable suggests eliminations gave XP.
 
+## Visual identity
+
+Red moon over a dark Prague skyline, with a few lit windows. Every image is our own drawing: no game art or logos.
+
+| Use | Color |
+|---|---|
+| Night | `#0E0814` |
+| Moon and highlights | `#CE3432` |
+| Secondary text | `#D67870` |
+| Lit windows | `#C4803C` |
+| Main text | `#F0E4E0` |
+
+Titles use bold Georgia. First image: `server/assets/welcome.png` (1720x880, the size of the game's own popup image).
+
 ## Rules
 
 - Never change game files without a backup.
