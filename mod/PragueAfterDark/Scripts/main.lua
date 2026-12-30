@@ -11,7 +11,8 @@ local SPAWN_WAIT = 6     -- seconds in the arena before adding bots
 local BOTS = 5
 local TRAVEL_FILE = (os.getenv("TEMP") or ".") .. "\\PragueAfterDark-travel.txt"
 local MAPS = {
-    elysium = "/Game/Maps/Elysium/ML_Elysium",  -- with the map's own game mode
+    -- The hub's own game mode closes the game when there is no session token.
+    elysium = "/Game/Maps/Elysium/ML_Elysium?GameSessionToken=local",
     hub = "/Game/Maps/Elysium/ML_Elysium?game=Tutorial",
     arena = "/Game/Maps/BenchmarkLevels/Gym_BotArena?game=Tutorial",
     prague = "/Game/Generated/WorldStreaming/ML_Prague_Streamed",

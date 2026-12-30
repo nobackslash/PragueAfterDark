@@ -50,7 +50,9 @@ def message_type(data):
         message = json.loads(data)
     except ValueError:
         return None
-    return message.get("MsgType") if isinstance(message, dict) else None
+    if not isinstance(message, dict):
+        return None
+    return next((v for k, v in message.items() if k.lower() == "msgtype"), None)  # the game sends "msgType"
 
 
 def serve(read, write, log):

@@ -131,7 +131,7 @@ class ServerTest(unittest.TestCase):
             while stream.readline() != b"\r\n":
                 pass
             self.assertEqual(receive(), (1, b'{"MsgType": "Hello"}'))
-            send(1, b'{"MsgType": "GameClientRegisterReq", "Ticket": "x"}')
+            send(1, b'{"ticket":"x","msgType":"GameClientRegisterReq"}')
             self.assertEqual(receive(), (1, b'{"MsgType": "RegisterRsp"}'))
             send(1, b"not json")
             send(1, b'{"MsgType": "GameClientHeartbeatReq"}')
@@ -148,6 +148,10 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(self.travel.read_text(), expected)
         self.request(place + "/cancel", {"matchRequestId": 1})
         self.assertFalse(self.travel.exists())
+
+    def test_hub_session_is_accepted(self):
+        r = self.request("/playerdata/gameSessionDsData", {"gameSessionToken": "local"})[1]
+        self.assertEqual((r["Ok"], r["GameSessionId"], json.loads(r["DsSettings"])), (True, "local-session", {}))
 
     def test_ticket_is_complete(self):
         r = self.request("/playerdata/tickets", {"devPlayerName": "x"})[1]
