@@ -462,12 +462,13 @@ local function coverArrival()
         showCover()
     elseif covered and (arriving or os.time() - covered > COVER_LIMIT) then
         covered = nil
-        -- The one asked for in the hub stays in sight, but the game forgets it when the map changes.
-        for _, screen in ipairs(FindAllOf("TBP_UI_LoadingScreen_Simple_C") or {}) do
-            if valid(screen) then screen:SetVisibility(1) end
-        end
         local screen = UEHelpers.GetGameInstance():GetCurrentLoadingScreen()
         if valid(screen) then screen:RaiseFadeOutComplete() end
+        -- The one asked for in the hub stays in sight, but the game forgets it when the map changes.
+        -- Hiding is not enough: a hidden loading screen still takes every key and the mouse.
+        for _, left in ipairs(FindAllOf("TBP_UI_LoadingScreen_Simple_C") or {}) do
+            if valid(left) then left:RemoveFromParent() end
+        end
         log("loading screen gone")
     end
 end

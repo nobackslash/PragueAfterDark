@@ -146,7 +146,7 @@ end
 game.CreateLoadingScreenForGameMode = function(_, name, fade)
     assert(name == "tutorial mode" and fade == 0); covers = covers + 1
     screen = obj { SetVisibility = function(self, v) self.hidden = v == 1 end, PauseAnimation = function(self) self.paused = true end,
-        RaiseFadeOutComplete = function(self) assert(self.hidden); screen = null end }
+        RaiseFadeOutComplete = function() screen = null end, RemoveFromParent = function(self) self.gone = true end }
     shown[#shown + 1] = screen
 end
 game.FindMatch = function(_, id, index) searches[#searches + 1] = id .. index end
@@ -337,7 +337,7 @@ controller.Client_ShowDeathScreen = function(_, place, total) assert(place == 40
 repeat steps(1) until bots > 20
 assert(bots < 49 and not minds[#minds].running, "nobody may fight before everybody arrives")
 steps(20); assert(minds[#minds].running == fight and unlocked == 1 and bots == 49, "must release the player once and then add bots"); assert(screen == null and covers == 1, "must take the loading screen away")
-for _, s in ipairs(shown) do assert(s.hidden, "must hide every loading screen") end
+for _, s in ipairs(shown) do assert(s.gone, "a loading screen left behind takes every key") end
 assert(people > 0 and people < 328, "must create the people little by little, only where the streets are loaded")
 assert(counter.alive == 40 and wins == 0 and losses == 0, "must count the survivors")
 assert(levels() == "easy medium hard", "bots must differ in difficulty")
