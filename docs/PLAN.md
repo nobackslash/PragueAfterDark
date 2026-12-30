@@ -24,6 +24,7 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - [x] Prague with bots
 - [ ] Battle royale rules: survivors, closing gas, end of match, civilians and soldiers
 - [ ] Give each bot random looks, so they pass for players (today they all wear the same red shirt)
+- [ ] Fix heads and hair in the customization screen: many are listed but do not change the character, and some hair floats off the head. Outfits work. Check first whether these pieces belong to another clan or body type
 
 ## Findings
 
