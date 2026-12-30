@@ -52,6 +52,9 @@ class ServerTest(unittest.TestCase):
         t = self.transactional()
         self.assertEqual((t["GenericExps"]["player"], t["PremiumCurrencyBalance"]), ({"Level": 1, "Exp": 0}, 0))
         owned = t["InventoryItems"]
+        # Unfinished heads that the game lets go on the wrong body.
+        for head in ("1265696628076842531", "9990886376241680722", "10552298112799207762", "17444858508411498787"):
+            self.assertNotIn(head, owned)
         self.assertGreater(len(owned), 2000)
         self.assertTrue(all(code.isdecimal() and 0 < int(code) < 2 ** 64 and count == 1 for code, count in owned.items()))
 

@@ -23,7 +23,7 @@ Os servidores oficiais fecharam em 28/04/2026. A ideia é um servidor local que 
 | Botão de matchmaking | Funciona: o Q do hub abre Praga com bots |
 | Instalador (UE4SS e configuração do jogo) | Funciona; desfazer testado só numa instalação sem jogar |
 | Aviso de fim de partida (mod) | A fazer |
-| Cosméticos | O servidor libera todos os 2.035 (roupas, cabelos, tatuagens, emotes, cartões) e o jogo aceita; o visual fica salvo, volta ao reabrir o jogo e aparece na partida (no guarda-roupa, clique duas vezes na peça para equipar). Algumas cabeças e cabelos ainda falham |
+| Cosméticos | O servidor libera todos os 2.031 (roupas, cabelos, tatuagens, emotes, cartões) e o jogo aceita; o visual fica salvo, volta ao reabrir o jogo e aparece na partida (no guarda-roupa, clique duas vezes na peça para equipar). As peças são limitadas por clã e tipo de corpo, como no original; alguns cabelos ainda falham |
 | Temporada, passe de batalha e loja | A fazer |
 | Conquistas da Steam | Em investigação |
 | Praga com bots | Abre numa rua aleatória com 5 bots que lutam; ainda sem civis nem soldados |
