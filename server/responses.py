@@ -119,22 +119,34 @@ def regions():
         {"RegionId": "local", "RegionName": "Local", "PingServers": [server]}])
 
 
-def game_modes():
-    branch = {"SeasonId": 0, "Revision": 1, "IsDefault": True, "Name": "local", "GameModes": [{
-        "Id": "br_solo",
+# In the order of the screen. The game itself locks the ones that ask for a level nobody has.
+GAME_MODES = (("br_solo", 1, True), ("br_trio", 3, False), ("br_duo", 2, False), ("tdm", 8, False))
+UNREACHABLE_LEVEL = 1001
+
+
+def game_mode(name, group, ready):
+    title, body = texts.mode_texts(name)
+    level = {"Min": 0, "Max": 1000} if ready else {"Min": UNREACHABLE_LEVEL, "Max": UNREACHABLE_LEVEL}
+    return {
+        "Id": name,
         "Active": {"Start": "2024-01-01 00:00:00", "End": "2099-01-01 00:00:00"},
         "Hidden": False,
-        "Name": {"en": "Solo"},
-        "Body": {"en": "PragueAfterDark, offline with bots."},
+        "Name": title,
+        "Body": body,
         "TileUrl": "",
         "PlayerCount": {"Min": 1, "Max": 1},
-        "PlayerLevelRequirement": {"Min": 0, "Max": 1000},
+        "PlayerLevelRequirement": level,
         "GroupMode": 0,
-        "GroupSize": 1,  # with 0 the game locks the mode: "group too big"
+        "GroupSize": group,  # with 0 the game locks the mode: "group too big"
         "MatchMode": 0,
         "MatchmakingPlatform": 0,
         "DsSettings": {"Botfilling": {"AutofillEnabled": True, "RefillEnabled": True, "Difficulty": 1}},
-    }]}
+    }
+
+
+def game_modes():
+    branch = {"SeasonId": 0, "Revision": 1, "IsDefault": True, "Name": "local",
+              "GameModes": [game_mode(*mode) for mode in GAME_MODES]}
     return ok(AlreadyOnLatestRevision=False, Config=json.dumps(branch))
 
 

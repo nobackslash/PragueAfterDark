@@ -6,6 +6,8 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 
 **First version:** play in an arena with bots, earn XP, level up, close everything, reopen it, and still have the level.
 
+The measure of success: somebody who does not know about the project should look at it and think the game is running again.
+
 ## Steps
 
 - [x] Server with new accounts, XP, levels and SQLite storage
@@ -22,9 +24,9 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - [ ] Items, characters, archetypes and season
 - [ ] Read the maps and blueprints that use Oodle compression
 - [x] Prague with bots
-- [x] Battle royale rules: survivor counter, victory, defeat, summary and return to the hub, civilians and soldiers. All seen in the game, the defeat by calling its screen; a player really dying is still to be seen
-- [ ] The closing red gas
-- [x] 20 bots in Prague, two per step, each with its own difficulty (0.3, 0.6 or 1). Measured on the owner's computer: about 60 to 70 frames per second with the 20 bots, 103 without any
+- [x] Battle royale rules: survivor counter, victory, defeat, summary and return to the hub, civilians and soldiers. All seen in the game, including a player who really died: defeat, summary and the countdown back to the hub came by themselves
+- [ ] The closing red gas. It closes, hurts and warns, and the first three waves were seen in one match; the last two are still to be watched
+- [x] 40 players in Prague, as in real matches: bots fill the places nobody took, three per step (first it was 20 bots, two per step), each with its own difficulty (0.3, 0.6 or 1). Measured on the owner's computer: about 60 to 70 frames per second with the 20 bots, 103 without any. In a muted test game: 40 right after the 40 players appear and 49 later with 28 alive, against 75 to 83 with 20 bots. Savings are still to be looked for
 - [ ] Hush the downed and death notices of the bots, which also sounded for the player. The two notices kept by the player's controller were replaced by the game's own silent event, but the owner still heard the bots. The sounds of hitting somebody belong to the body of who shoots and play for any local player (`0x14129a62a`), so those of the bots were silenced too, but the owner still heard critical hits. A third source: the `TakeDamageAkComp` of each body plays the sounds of being hit for any local player. Its volume is now zero on the bots; still to hear in the game
 - [x] Keep the loading screen until the player can move in Prague. The body hung in the air for some seconds, wearing the default clothes; the mod now asks for the game's own loading screen again (`CreateLoadingScreenForGameMode`) and fades it when the player is released. Seen in the game
 - [x] Show the loading screen from the moment of Q, not after the map appears. The mod asks for it in the hub and pauses its fade-out until the player is released; seen in the game from Q to Prague without showing the map. The screen then did not leave, because the game forgets the first one when the map changes; the mod now hides every one. Seen in the game: from Q straight to the street
@@ -36,7 +38,20 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - [x] Fix heads and hair that did not equip in the customization screen
 - [ ] Tell the player why a piece cannot be equipped (clan or body type), which the game does silently
 
+- [x] Make bots fight like players. Three causes, all measured in the game. (1) They ran out of bullets: 9 of 14 had none after some minutes, and a bot without bullets only flees. They now get more when the bag is empty and are told to reload when only the magazine is. (2) A bot whose only gun is the default one of its body (`CombatComponent.DefaultRangedItemAsset`) flees with full health and bullets, looking for something better (`0x141010450`, `0x14100cef0`). In a real match it finds another in seconds; here it had nothing else. Clearing the default took the fleeing from 58% to about 21% of the samples and the combat from 11% to about 35%; who still flees is mostly hurt. (3) The game makes weak bots wait longer before shooting (`BotCombatTransitionDelayMax`), care less about who shoots them (`AttackedResponsePriorityDifficultyThresholdMin`) and never fight back when shot while healing (`MidHealFightOrFlightThreshold`); all three were changed in `TigerPlayerBotSubsystemSettings`
+- [ ] Stop the game from closing when a bot looks at another whose gun is not in its hands (`0x14101d55d`, seen at 12:31 and 15:57 on 2026-12-30). To choose a target, the game reads the weapon the other fights with up close (`MeleeWeaponComponent.EquippedWeaponType`), which was empty. The mod now makes every bot draw its fists once before the pistol, and nobody fights before everybody has arrived. Being watched in long matches
+- [x] Unlock the clan and archetype powers, which the tutorial keeps locked until its lessons (`UnlockDisciplineSlot`). Used in the game, and the icons are clear now
+- [x] The mode screen: Blood Hunt open, trios, duos and team deathmatch with the padlock of the game and "coming soon" (`SetWarning` on the cards). Seen in the game
+- [ ] Find why the test game closed at 15:34 on 2026-12-30 after 5 minutes in Prague: the garbage collection reached an object already freed from the variables of a blueprint (`0x142c87ff2`, offset 0xe0). Which blueprint is unknown
+
 **Next, once the match works** (asked for by the owner)
+- [ ] Fill in the summary of the match, which opens empty today, with what the original showed: place, kills, damage, time alive and the XP earned
+- [ ] Tie every system to the progression, right after the match is solid: XP reported at the end of a match, levels and what they unlock
+- [ ] Tie the challenges to the game, with the XP they give
+- [ ] Go through every Steam achievement and check that it can still be earned offline by playing. Where the original condition became impossible (killing other players, for example), adapt the condition so that bots count. Never unlock one that was not earned
+- [ ] The characters of the Elysium: people to talk to and their missions. The menu says "talk to Custos, caretaker of the Elysium" to start them. Everything seems to be in the game, loaded in the hub but with nobody created: `TBP_NPC_Primogen_C` and one class for each primogen (Brujah, Nosferatu, Toreador, Ventrue), the dialogue lists `DA_NPC_Dialogue_*` (Custos is the `Keeper`), their animations, voices and the quest conditions
+- [ ] Every tab of the menu working, with a way to unlock the missions: battle pass, archetypes, challenges, missions, mastery, journal, social and inbox, showing the real progression. The shop is the exception: it sold for real money
+- [ ] The whole HUD of the original match
 - [ ] Blood resonance of the civilians, with its bonus when feeding
 - [ ] Breaking the Masquerade: using powers in front of humans marks the player on the map
 - [ ] The most wanted player
@@ -101,6 +116,11 @@ Everything below comes from reading the game files. It shows what exists, not th
 - The whole Prague map is there: `/Game/Generated/WorldStreaming/ML_Prague_Streamed`. The tutorial uses it too.
 - `TBP_MatchGameMode` is the default game mode, so opening Prague without `?game=Tutorial` should use the match mode.
 - The minimum number of players is zero (`MinPlayersToStartMatch=0`). By default the win condition is off (`bEnableWinningCondition=False`) and respawning is on (`bRespawnPlayerOnDeath=True`).
+- The gas of the real matches is a `TBP_HolyIncense_C` kept in the level `GL_Gameplay`, with the outline of the whole city (331 points). When a match starts, the game keeps only the gas whose `ValidForGameType` is its own kind of match, and this one is made for 1 (battle royale) while the game thinks it is in 2 (tutorial). The mod swaps the two kinds in `RegisterInitGameStatePreHook`, just before that choice. Then `Settings.BalanceMode = 0` with `OnRep_Settings` prepares the five original waves and `Multicast_BeginAssaults(time)` starts the clock
+- The five waves are shown at 30, 245, 415, 580 and 765 seconds and the last one ends at 945. They take 43, 76, 92, 100 and 100% of the city (`DT_HolyIncenseWaves`). Where each one ends was drawn by the servers, by a function that refuses other game modes, so the waves came without a shape and nothing moved. The mod fills it in (`RevealedWaves[n].Positions`, one final position per point of the outline) by shrinking the outline towards one of the city's 56 havens, and calls `OnRep_RevealedWaves`. The wall, the damage, the red screen, the map and the warning are the game's own. Seen in the game: 48 of the 148 birthplaces were in the gas after 160 seconds, 63 after 188
+- The haze over the icons of the powers is the tutorial's: `Tutorial_Toggle_Silence_VFX(false)` takes it away. Seen in the game
+- Only the streets within some 120 m of the player are loaded. A bot farther away hangs in the air until they load, so the distant ones wait there, still counted as alive, and come a few at a time
+- The mod must never ask for `LocalPlayers[i]` beyond the end: it creates an empty place, and the game closes
 - The red gas, the civilians and soldiers (`TigerNPCSpawningCoordinator`) and the win conditions all have functions that follow the state of the match (`MatchStateChanged`), and the game has a `SetMatchState`.  Starting the match by hand does not help: the coordinator only starts the clock of the judge, an enemy that comes after 10 minutes.
 - The points of the map are already in Prague: 1,187 for civilians and 100 for soldiers. The original numbers are in `DT_NpcSpawnBudget` (280 civilians, 50 more in busy places, about 4 soldiers in each guarded place); the tutorial has its own table with zeros. Creating everybody at once is not reachable from the mod, but each point has `ManuallySpawnNPCs`. Seen in the game: 24 civilians on the streets, the prompt to feed on them, and the notice of the blood hunt when bots broke the Masquerade in front of them.
 - `Client_ShowWinScreen` gives up without the match game state, but its screen, `TBP_UI_WinScreen`, can be created directly. Seen in the game: the victory, then the summary of the match with its countdown, then the hub, all by the game itself. `Client_ShowDeathScreen` does not have that check.

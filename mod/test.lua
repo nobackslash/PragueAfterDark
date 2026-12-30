@@ -27,6 +27,19 @@ local silence = obj { GetFullName = function() return "AkAudioEvent test_silence
 local outfits = {}  -- looks given to the bots
 local pistol, weapons, equipped, gases = obj(), 0, 0, 0
 local state = { HolyIncense = null }
+local initGame = nil
+RegisterInitGameStatePreHook = function(f) initGame = f end
+local gasAt = nil  -- a place the gas will reach
+local cityWaves = obj {
+    Settings = {}, Waves = {}, RevealedWaves = {}, starts = 0, drawn = 0,
+    OnRep_RevealedWaves = function(self) self.drawn = self.drawn + 1 end,
+    OnRep_Settings = function(self) if self.Settings.BalanceMode == 0 then self.Waves = { 1, 2, 3, 4, 5 } end end,
+    Multicast_BeginAssaults = function(self, at) assert(at == 77 and #self.Waves == 5); self.starts = self.starts + 1 end,
+}
+local cityGas = obj { GetFullName = function() return "TBP_HolyIncense_C GL_Gameplay.x" end, ValidForGameType = 1, WaveComponent = cityWaves,
+    InitialVertices = { { X = 0, Y = 0 }, { X = 1000, Y = 0 }, { X = 0, Y = 1000 } },
+    IsLocationInsideHolyIncense = function(_, at, next) assert(next == true); return gasAt ~= nil and at.X == gasAt end, K2_DestroyActor = function() error("must keep the gas of the city") end }
+local sewerGas = obj { GetFullName = function() return "TBP_HolyIncense_C GL_HannesTutorial_02.x" end, ValidForGameType = 2 }
 local function weak(object) return { Get = function() return object end } end
 local gameState = setmetatable({ IsValid = function() return true end }, {
     __index = function(_, k) return weak(state[k]) end,
@@ -46,6 +59,8 @@ local objectives = obj {
     SetVisibility = function(self, v) self.visibility = v; hidden = hidden + 1 end,
 }
 local listening, unlocked = true, 0
+local hazes = 0
+local bullets, refills, reloads, powers, iconSetups = obj(), 0, 0, {}, 0
 local mode = obj {
     UnlockPlayer = function() unlocked = unlocked + 1 end,
     OnTutorialStart = { Clear = function() listening = false end },
@@ -53,16 +68,18 @@ local mode = obj {
     IsA = function() return tutorialMode end,
     SpawnTutorialBot = function()
         bots = bots + 1
-        local combat = obj { GetDefaultRangedItem = function() return pistol end, GetDefaultRangedStartingAmmo = function() return 36 end }
-        local inventory = obj { HasItemInCategory = function() return false end, AddToInventory = function(_, item, _, count) assert(item == pistol and count == 36); weapons = weapons + 1 end }
+        local combat = obj { DefaultRangedItemAsset = pistol, GetDefaultRangedItem = function() return pistol end, GetDefaultRangedStartingAmmo = function() return 36 end }
         local pawn
-        pawn = obj { TakeDamageAkComp = { SetOutputBusVolume = function(self, volume) self.volume = volume end }, CombatComponent = combat, InventoryComponent = inventory, at = { X = 0, Y = 0 }, IsDead = function(self) return self.dead end, IsGettingDiablerized = function(self) return self.fed end,
-            K2_GetActorLocation = function(self) return self.at end, K2_TeleportTo = function(_, spot) pawn.at = spot; assert(spot.X and spot.Z == 100); moved = moved + 1; places[spot.X] = true; return true end }
+        local inventory = obj { HasItemInCategory = function() return false end, AddToInventory = function(_, item, _, count) assert(count == 36); if item == bullets then refills = refills + 1; pawn.bag = 36 else assert(item == pistol); weapons = weapons + 1 end end,
+            GetAmmoAssetOfSlot = function(_, slot) return slot == 1 and bullets or null end }
+        pawn = obj { MeleeWeaponComponent = { EquippedWeaponType = obj() }, RangedWeaponComponent = obj { HasAmmo = function() return not pawn.dry end, IsInReload = function() return pawn.reloading end, GetInventoryAmmo = function() return pawn.bag or 0 end }, TakeDamageAkComp = { SetOutputBusVolume = function(self, volume) self.volume = volume end }, CombatComponent = combat, InventoryComponent = inventory, at = { X = 0, Y = 0 }, IsDead = function(self) return self.dead end, IsGettingDiablerized = function(self) return self.fed end,
+            CharacterMovement = obj { IsFalling = function() return false end }, K2_GetActorLocation = function(self) return self.at end, K2_TeleportTo = function(_, spot) pawn.at = spot; assert(spot.X and spot.Z == 100); moved = moved + 1; places[spot.X] = true; return true end }
         game.LocalPlayers[#game.LocalPlayers + 1] = obj { PlayerController = obj {
             PlayerDownedAudioEvent = silence, TargetDownedAudioEvent = obj(), DeathNotifierAkAudioEvent = obj(),
             Pawn = pawn, LocalAIController = newMind(), DamageFeedbackComponent = obj(),
             PlayerState = obj { CharacterAppearance = { PersistentAppearance = {} }, OnRep_CharacterAppearance = function(self) outfits[#outfits + 1] = self.CharacterAppearance end },
-            EquipWeaponForSlot = function() equipped = equipped + 1; return true end,
+            TryReload = function() reloads = reloads + 1; pawn.dry = false end,
+            EquipWeaponForSlot = function(_, slot) equipped = equipped + 1; assert(slot == (equipped % 2 == 1 and 3 or 0)); return true end,
             HasRangedWeaponCurrentlyEquipped = function() return true end,
         } }
     end,
@@ -113,7 +130,12 @@ for i = 1, 20 do guards[i] = point(i > 10 and "entity_barge" or "entity_cityhall
 end
 fill()
 local counter = obj { visible = 0, UpdatePlayerCount = function(self, _, n) self.alive = n end, IsInViewport = function() return true end, GetVisibility = function(self) return self.visible end, SetVisibility = function(self, v) self.visible = v end }
-local searches = {}
+local searches, cards = {}, {}
+for i, level in ipairs({ 0, 1001 }) do
+    cards[i] = obj { GameMode = { PlayerLevelMin = level, Body = { ToString = function() return "Em breve. Outro modo." end } },
+        SetWarning = function(self, disabled, text, padlock) assert(disabled and padlock); self.warning = text end }
+end
+FText = function(text) return text end
 local wins, losses, summaries = 0, 0, 0
 game.ShowPostMatchScreen = function() summaries = summaries + 1 end
 game.GetCurrentLoadingScreen = function() return screen end
@@ -131,10 +153,14 @@ for i, x in ipairs({ 9000, 1000, 5000 }) do
     starts[i] = obj { K2_GetActorLocation = function() return { X = x, Y = 0, Z = 50 } end }
 end
 FindAllOf = function(class)
+    if class == "TBP_TigerHaven_C" then return { obj { K2_GetActorLocation = function() return { X = 500, Y = 500, Z = 0 } end } } end
+    if class == "TBP_HolyIncense_C" then return { sewerGas, cityGas } end
     if class == "TBP_PlayerStart_C" then return starts end
     if class == "TBP_UI_LoadingScreen_Simple_C" then return shown end
     if class == "TigerNpcCapSpawner" then return streets end
     if class == "TBP_AISpawner_C" then return guards end
+    if class == "TBP_UI_GameModeCard_C" then return cards end
+    if class == "TBP_UI_Disciplines_C" then return { obj { OnInitializeDisciplineUi = function() assert(#powers > 0 and #powers % 2 == 0); iconSetups = iconSetups + 1 end, Tutorial_Toggle_Silence_VFX = function(_, silence) assert(silence == false); hazes = hazes + 1 end } } end
     if class == "TBP_UI_GameStateTimer_C" then return { counter } end
     assert(class == "TBP_UI_MoviePlayer_C"); return movies
 end
@@ -144,8 +170,11 @@ local function parts(n)
 end
 local tutorialClass, hubClass = parts("match"), parts("TBP_ElysiumHUD")
 local loaded = false
+local botSettings = obj { BotCombatTransitionDelayMax = 3, AttackedResponsePriorityDifficultyThresholdMin = 0.5, AttackedResponsePriorityDifficultyThresholdMax = 1 }
 StaticConstructObject = function(_, outer) return obj { outer = outer } end
 StaticFindObject = function(path)
+    if path:find("BotSubsystemSettings") then return botSettings end
+    if path:find("Default__GameplayStatics") then return obj { GetTimeSeconds = function() return 77 end } end
     if path:find("WidgetBlueprintLibrary") then
         return obj { Create = function(_, w, class, owner)
             assert(w == world and class == "victory" and owner == controller)
@@ -210,7 +239,8 @@ controller.PlayerState.TrainingVideoGrimoireEntry = obj(); steps(1); assert(not 
 assert(counter.visible == 1 and #searches == 0, "must hide the counter of matches and wait")
 assert(dressed == 0, "must wait for the looks and the body in the hub")
 controller.PlayerState.bHasLoadedAppearance = true; steps(2); assert(dressed == 0)
-controller.Pawn = obj(); steps(3); assert(dressed == 1, "must dress the player once in the hub"); dressed = 0; controller.Pawn = null
+controller.Pawn = obj(); steps(3); assert(dressed == 1, "must dress the player once in the hub")
+assert(cards[1].warning == nil and cards[2].warning == "Em breve", "must lock only the modes that are not ready"); dressed = 0; controller.Pawn = null
 controller.PlayerState.bIsReadyForMatchmaking = true; steps(3); assert(#searches == 1 and searches[1] == "br_solo0", "must look for a match once")
 controller.PlayerState.bIsReadyForMatchmaking = false; steps(1); controller.PlayerState.bIsReadyForMatchmaking = true; steps(1); assert(#searches == 2)
 counter.visible = 0
@@ -226,6 +256,7 @@ map = "World /Game/ML_Prague"
 game.LocalPlayers[2] = obj { PlayerController = obj { Pawn = obj(), LocalAIController = newMind() } }
 steps(3); assert(not minds[1].running and moved == 0, "must leave the tutorial's own bots alone")
 game.LocalPlayers[2] = nil; minds = {}
+controller.GetDisciplineComponenet = function() return obj { UnlockDisciplineSlot = function(_, slot) powers[#powers + 1] = slot end } end
 playing = true; steps(2); assert(skipped == 0, "must not skip a movie on another map")
 assert(hidden == 0, "must keep the objectives of the real tutorial"); assert(listening, "must keep the missions of the real tutorial")
 map = "World /Game/Maps/BenchmarkLevels/Gym_BotArena.Gym_BotArena"; playing = false; steps(1); assert(skipped == 0, "must wait for the movie to start")
@@ -252,7 +283,7 @@ for _, m in ipairs(minds) do assert(m.BotDifficulty == 0.3 or m.BotDifficulty ==
 local drawn = minds[1].BotDifficulty; steps(5); assert(minds[1].BotDifficulty == drawn, "must keep what each bot drew")
 press(6); steps(1); assert(levels() == "easy "); press(6); steps(1); assert(levels() == "medium "); press(6); steps(1); assert(levels() == "hard"); press(6)
 assert(counter.visible == 0 and #searches == 2, "must leave matches alone")
-assert(weapons == 5 and equipped == 5, "must arm each bot once")
+assert(weapons == 5 and equipped == 10, "must arm each bot once, fists first")
 assert(pause() == "match", "must offer to leave the match")
 assert(#outfits == 5, "must dress each bot once")
 for i = 2, 6 do
@@ -282,7 +313,8 @@ for i = 2, 6 do
 end
 assert(gases == 1 and state.HolyIncense.hidden, "must create the hidden red gas")
 assert(state.HolyIncense.WaveComponent.CurrentCircumference == 1000000, "must give the gas a size")
-press(2); steps(1); assert(bots == 7, "must create the bots little by little"); steps(3); assert(bots == 10 and weapons == 10)
+assert(botSettings.BotCombatTransitionDelayMax == 1 and botSettings.AttackedResponsePriorityDifficultyThresholdMin == 1 and botSettings.MidHealFightOrFlightThreshold == 0, "bots must react soon")
+press(2); steps(1); assert(bots == 8, "must create the bots little by little"); steps(3); assert(bots == 10 and weapons == 10)
 assert(gases == 1, "must keep the red gas that exists")
 tutorialMode = false; press(2); assert(bots == 10, "other game modes cannot add bots"); tutorialMode = true
 covers = 0; press(3); assert(commands[3] == "open /Game/Generated/WorldStreaming/ML_Prague_Streamed?game=Tutorial")
@@ -294,22 +326,25 @@ controller.Pawn = carrier {
     K2_TeleportTo = function(_, spot) here = spot.X; return true end,
 }
 steps(3); assert(here == 0 and unlocked == 0, "must wait for the movie in Prague"); assert(covers == 1 and screen ~= null, "must keep the loading screen in Prague")
-local destroyed = 0
-state.HolyIncense = obj { K2_DestroyActor = function() destroyed = destroyed + 1 end }
+initGame(); assert(cityGas.ValidForGameType == 2 and sewerGas.ValidForGameType == 1, "the game must keep the gas of the city")
+state.HolyIncense = cityGas
 playing, places = true, {}; steps(1); assert(skipped == 2)
 steps(2); assert(here >= 1000 and unlocked == 0 and bots == 10, "must reach the city before the release"); assert(screen ~= null, "must not show the fall")
 goodbye({ get = function() return screen end }); assert(screen.paused, "must hold the goodbye of the loading screen")
-controller.Client_ShowDeathScreen = function(_, place, total) assert(place == 21 and total == 21); losses = losses + 1 end
-steps(20); assert(unlocked == 1 and bots == 30, "must release the player once and then add bots"); assert(screen == null and covers == 1, "must take the loading screen away")
+powers, iconSetups = {}, 0  -- the arena unlocks them too
+controller.Client_ShowDeathScreen = function(_, place, total) assert(place == 40 and total == 40); losses = losses + 1 end
+repeat steps(1) until bots > 20
+assert(bots < 49 and not minds[#minds].running, "nobody may fight before everybody arrives")
+steps(20); assert(minds[#minds].running == fight and unlocked == 1 and bots == 49, "must release the player once and then add bots"); assert(screen == null and covers == 1, "must take the loading screen away")
 for _, s in ipairs(shown) do assert(s.hidden, "must hide every loading screen") end
 assert(people > 0 and people < 328, "must create the people little by little, only where the streets are loaded")
-assert(counter.alive == 21 and wins == 0 and losses == 0, "must count the survivors")
+assert(counter.alive == 40 and wins == 0 and losses == 0, "must count the survivors")
 assert(levels() == "easy medium hard", "bots must differ in difficulty")
 assert(gifts == 1, "must not give a gun to who has one")
 assert(not places[here] and next(places), "bots must take other birthplaces")
 moved = 0; local stuck = game.LocalPlayers[2].PlayerController.Pawn
-for i = 2, 21 do game.LocalPlayers[i].PlayerController.Pawn.dead = true end
-steps(12); assert(moved == 0, "must not move dead bots")
+for i = 2, 40 do game.LocalPlayers[i].PlayerController.Pawn.dead = true end
+steps(12); assert(moved == 0 and refills == 0, "must not move dead bots")
 steps(20); assert(people > 100 and people < 250, "must wait for the player to get close")
 here = here + far; steps(20); here = here - far
 assert(people == 280 + 40 + 8, "must respect the numbers of the real match")
@@ -318,11 +353,28 @@ stuck.dead = false; stuck.at = { X = here + 1000, Y = 0 }
 steps(12); assert(moved == 0, "must not move a bot the player can see")
 stuck.at = { X = here + 90000, Y = 0 }; steps(9)
 assert(moved == 1, "must move a stuck bot once")
-assert(destroyed == 1 and gases == 2 and state.HolyIncense.WaveComponent.CurrentCircumference == 1000000, "must replace the gas of the map once")
+local near = {}
+for i = 3, 16 do local p = game.LocalPlayers[i].PlayerController.Pawn; near[p] = p.at or false; p.dead, p.at = false, { X = here + 500, Y = 0 } end
+stuck.at = { X = here + 90000, Y = 0 }; steps(12); assert(moved == 1, "distant bots must wait while there is a crowd near the player")
+gasAt = here + 90000; steps(9); assert(moved == 2, "must take a distant bot away from the gas, crowd or not"); gasAt, moved = nil, 1
+for p, at in pairs(near) do p.dead, p.at = true, at or nil end
+stuck.at = { X = here + 80000, Y = 0 }; steps(9); assert(moved == 2, "must bring a distant bot when there is room"); moved = 1
+assert(gases == 1 and state.HolyIncense == cityGas, "must keep the gas of the city")
+cityWaves.RevealedWaves[1] = { Index = 1, Positions = {}, TotalVerts = -1 }; steps(3)
+assert(cityWaves.drawn == 1 and cityWaves.RevealedWaves[1].TotalVerts == 3, "must draw each wave once")
+local corner = cityWaves.RevealedWaves[1].Positions[2]
+assert(corner.VertexIndex == 1 and math.abs(corner.FinalPosition.X - 746.5) < 0.1 and math.abs(corner.FinalPosition.Y - 253.5) < 0.1, "must shrink towards the haven")
+assert(cityWaves.starts == 1, "the gas must start once, with the match")
+stuck.dry, stuck.bIsDowned = true, true; steps(1); assert(refills == 0, "the downed need no bullets"); stuck.bIsDowned = false
+steps(1); assert(refills == 1 and reloads == 0, "must give bullets to who has none")
+stuck.reloading = true; steps(2); assert(reloads == 0, "must not interrupt a reload"); stuck.reloading = false
+steps(3); assert(refills == 1 and reloads == 1, "must make a bot that has bullets reload")
+assert(stuck.CombatComponent.DefaultRangedItemAsset == nil, "bots must trust the starting gun")
+assert(table.concat(powers, " ") == "0 2" and iconSetups == 1 and hazes > 0, "must unlock the player's powers once")
 -- finishing the downed
 local function pawnOf(i) return game.LocalPlayers[i].PlayerController.Pawn end
 local function mindOf(i) return game.LocalPlayers[i].PlayerController.LocalAIController end
-for i = 2, 21 do local p = pawnOf(i); p.dead, p.at = true, { X = i * 100000, Y = 0, Z = 0 } end
+for i = 2, 40 do local p = pawnOf(i); p.dead, p.at = true, { X = i * 100000, Y = 0, Z = 0 } end
 local hunter, other, prey = pawnOf(2), pawnOf(3), pawnOf(4)
 hunter.dead, other.dead, prey.dead = false, false, false
 prey.at = { X = 0, Y = 50000, Z = 0 }; hunter.at = { X = 1000, Y = 50000, Z = 0 }; other.at = { X = 2000, Y = 50000, Z = 0 }
@@ -353,8 +405,8 @@ map = "World /Game/ML_Boot"; steps(1)
 do
     local lone = game.LocalPlayers[1]; controller.Pawn.dead, controller.Pawn.bIsDowned = false, false
     game.LocalPlayers = { lone }; press(3); map = "World /Game/Generated/WorldStreaming/ML_Prague_Streamed.ML_Prague_Streamed"
-    state.HolyIncense = obj { K2_DestroyActor = function() end }; fill()
-    playing = false; steps(1); playing = true; steps(24); assert(counter.alive == 21)
+    state.HolyIncense = cityGas; fill()
+    playing = false; steps(1); playing = true; steps(24); assert(counter.alive == 40)
     controller.Pawn.dead = true; steps(4); assert(losses == 1 and summaries == 0, "must show the defeat once"); steps(4); assert(summaries == 1, "must go on to the summary once"); table.remove(commands)
 end
 map = "World /Game/ML_Boot"; steps(1); game.LocalPlayers = {}; travel = "hub"; steps(2)

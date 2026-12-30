@@ -97,6 +97,17 @@ class ServerTest(unittest.TestCase):
             s, r = self.request(path)
             self.assertTrue(s == 200 and r["Ok"] and field in r, path)
 
+    def test_game_modes(self):
+        config = json.loads(self.request("/config/configuration/gamemodes/0")[1]["Config"])
+        first, *others = config["GameModes"]
+        self.assertEqual((first["Id"], first["Name"]["pt-BR"], first["Name"]["en"]),
+                         ("br_solo", "Caçada de Sangue", "Blood Hunt"))
+        self.assertLessEqual(first["PlayerLevelRequirement"]["Min"], 1)
+        self.assertTrue(others)
+        for mode in others:
+            self.assertGreater(mode["PlayerLevelRequirement"]["Min"], 1000, "modes that are not ready stay locked")
+            self.assertTrue(mode["Body"]["pt-BR"].startswith("Em breve") and mode["Body"]["en"].startswith("Coming soon"))
+
     def test_characters_with_and_without_prefix(self):
         for base in ("", "/playerdata"):
             r = self.request(base + "/player/characters")[1]

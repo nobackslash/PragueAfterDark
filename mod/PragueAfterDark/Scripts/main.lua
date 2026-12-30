@@ -13,21 +13,28 @@ local SPAWN_WAIT = 6     -- seconds in the arena before adding bots
 local COVER_LIMIT = 60   -- seconds after which the loading screen leaves even if something failed
 local CITY_WAIT = 8      -- seconds for the streets around the player to load in Prague
 local BOTS = 5           -- how many each press of F2 and the arena add
-local CITY_BOTS = 20     -- how many a match in Prague has
-local BATCH = 2          -- bots created per step, so the game does not freeze
+local CITY_PLAYERS = 40  -- in a match in Prague; bots fill the places nobody took
+local BATCH = 3          -- bots created per step, so the game does not freeze
 local MAX_PLAYERS = 64   -- the game allows 8 local players, and bots count
+local WAVE_SIZES = { 0.753, 0.493, 0.285, 0.1, 0.01 }  -- 57, 24, 8, 1 and 0% of the city, as in the original table
+local REAL_MATCH, TUTORIAL_GAME = 1, 2  -- kinds of match; the game thinks this is the second
 local GAS_SIZE = 1000000 -- circumference of the safe area, in centimeters
 local CIVILIANS = { CIV = 280, CIV_HIGH = 50 }  -- people in the city, as in real matches (DT_NpcSpawnBudget)
 local SOLDIERS = 4       -- in each of the places they guard, also from there
 local PEOPLE_BATCH = 15  -- people created per step
 local PEOPLE_RANGE = 12000  -- the streets are only loaded about 150 m around the player, in centimeters
 local DEFEAT_WAIT = 8    -- seconds the defeat stays on the screen
+local FIRE_DELAY = 1     -- longest wait of a bot between seeing somebody and shooting, in seconds
+local POWER_SLOTS = { 0, 2 }  -- the clan's power and the archetype's
+local MAX_LEVEL = 1000   -- modes that ask for more than this are not ready
 local HUNT_MS = 500      -- how often to look for downed players to finish
 local HUNT_RANGE = 3000  -- how far a bot goes to finish a downed player, in centimeters
 local HUNT_REACH = 190   -- from this close it can start, in centimeters
 local HUNT_LIMIT = 12    -- seconds to get there before giving up, close to what the game allows
 local STUCK_WAIT = 14    -- seconds a bot may stay in one place in the city
 local FAR = 4000         -- bots closer to the player than this are never moved, in centimeters
+local NEARBY = 12000     -- about as far as the streets are loaded, in centimeters
+local CROWD = 14         -- bots this many or more near the player bring no others
 local DISTANCE = 1500    -- from the player to the new bots, in centimeters
 local TRAVEL_FILE = (os.getenv("TEMP") or ".") .. "\\PragueAfterDark-travel.txt"
 -- Exists once the training video was shown; it stays next to the game's own saved files.
@@ -65,6 +72,7 @@ local awake = {}         -- bots whose behavior was logged
 local still = {}         -- where and since when each bot has stayed in one place
 local hunters = {}       -- bots on their way to finish somebody: who, and since when
 local spared = {}        -- until when nobody goes after a downed player again
+local nearby = 0         -- living bots near the player
 local started = nil      -- how many players the match in Prague began with
 local ended = false      -- the match already showed its result
 local lostAt = nil       -- when the defeat was shown
@@ -73,6 +81,8 @@ local armed = {}         -- bots that already got their weapon
 local ownMap = nil       -- last map this mod opened; the real tutorial is not one
 local movieSkipped = false
 local arrivedAt = nil    -- when the player was taken to a street in Prague
+local haven = nil        -- where the red gas closes
+local cityGas = false    -- the red gas of the real matches is in this map
 local ownGas = false     -- this map already has our red gas
 local coverHeld = false  -- the game no longer takes our loading screen away
 local covered = nil      -- when our loading screen was asked for, to hide the arrival in Prague
@@ -259,6 +269,18 @@ local function trainingVideo(state)
     end
 end
 
+-- The modes that are not ready ask for a level nobody has. The game knows they are closed but
+-- draws them as open; its cards have a padlock for that. Our server's description of these modes
+-- starts with "Coming soon.", already in the player's language.
+local function lockModes()
+    if not hubState() then return end
+    for _, card in ipairs(FindAllOf("TBP_UI_GameModeCard_C") or {}) do
+        if valid(card) and card.GameMode.PlayerLevelMin > MAX_LEVEL then
+            card:SetWarning(true, FText(card.GameMode.Body:ToString():match("^[^.]*")), true, 0)
+        end
+    end
+end
+
 -- In the hub, the button that says the player is ready only tells the server, whose hub mode
 -- would start the search. Here the mod starts it; the game then asks our server for a match.
 -- The tutorial mode also brings the counter of players and kills, which belongs to matches.
@@ -315,14 +337,12 @@ end
 -- they never find a destination. The arena has no gas, so it gets a hidden one with no
 -- waves, which makes every place safe. Bots also search only as far as the size of the
 -- gas, which is -1 before the first wave, so it gets a size larger than the arena.
--- Prague comes with the tutorial's gas, which leaves only the streets around the sewer free;
--- ours replaces it.
 local function addGas()
     local world = UEHelpers.GetWorld()
     local state = valid(world) and world.GameState
     if ownGas or not valid(state) then return end
     local old = state.HolyIncense:Get()
-    if valid(old) and not onOwnMap() then return end  -- the real tutorial needs its gas
+    if valid(old) and (cityGas or not onOwnMap()) then return end  -- the real tutorial needs its gas
     local origin = { X = 0, Y = 0, Z = 0 }
     local gas = world:SpawnActor(StaticFindObject("/Script/Tiger.TigerHolyIncense"), origin, { Pitch = 0, Yaw = 0, Roll = 0 })
     if not valid(gas) then return log("could not create the red gas") end
@@ -336,6 +356,76 @@ local function addGas()
     end
     gas.WaveComponent.CurrentCircumference = GAS_SIZE
     log("red gas ready: " .. tostring(valid(state.HolyIncense:Get())) .. ", size " .. gas.WaveComponent.CurrentCircumference)
+end
+
+-- Prague comes with two gases: the one of the real matches, with the outline of the whole
+-- city, and the tutorial's, which leaves only the streets around the sewer free. When the
+-- match starts, the game keeps the one made for its kind of match and removes the other.
+-- This runs just before that and swaps the two kinds.
+local function chooseGas()
+    cityGas = false
+    if not (ownMap and ownMap:find("prague", 1, true)) then return end
+    local gases = {}
+    for _, gas in ipairs(FindAllOf("TBP_HolyIncense_C") or {}) do
+        if valid(gas) then
+            local isCity = gas:GetFullName():find("GL_Gameplay", 1, true) ~= nil
+            cityGas = cityGas or isCity
+            gases[#gases + 1] = { gas = gas, kind = isCity and TUTORIAL_GAME or REAL_MATCH }
+        end
+    end
+    if not cityGas then return log("the red gas of the city was not found") end
+    for _, one in ipairs(gases) do one.gas.ValidForGameType = one.kind end
+    log("red gas of the whole city chosen")
+end
+
+-- The game prepares the waves only for a known kind of match, which the tutorial is not.
+local function startGas()
+    if not cityGas then return end
+    local world = UEHelpers.GetWorld()
+    local gas = world.GameState.HolyIncense:Get()
+    if not valid(gas) then return log("no red gas to start") end
+    local waves = gas.WaveComponent
+    waves.Settings.BalanceMode = 0
+    waves:OnRep_Settings()
+    if #waves.Waves == 0 then return log("the red gas has no waves") end
+    waves:Multicast_BeginAssaults(StaticFindObject("/Script/Engine.Default__GameplayStatics"):GetTimeSeconds(world))
+    log("the red gas starts, with " .. #waves.Waves .. " waves")
+end
+
+-- The game reveals and moves each wave by itself, but only the servers of the real matches drew
+-- where it ends. So the outline of the city shrinks here towards one of the havens, drawn once
+-- per match, down to the share of the city that each original wave left free.
+local function drawWaves()
+    if not (cityGas and started) then return end
+    local gas = UEHelpers.GetWorld().GameState.HolyIncense:Get()
+    if not valid(gas) then return end
+    local waves = gas.WaveComponent
+    local wave = #waves.RevealedWaves > 0 and waves.RevealedWaves[#waves.RevealedWaves]
+    if not wave or #wave.Positions > 0 then return end
+    if not haven then
+        local havens = FindAllOf("TBP_TigerHaven_C") or {}
+        if #havens == 0 then return end
+        haven = any(havens)
+    end
+    local center, size, ends = haven:K2_GetActorLocation(), WAVE_SIZES[wave.Index + 1] or 0.01, {}
+    for i = 1, #gas.InitialVertices do
+        local from = gas.InitialVertices[i]
+        ends[i] = { VertexIndex = i - 1, FinalPosition = { X = center.X + (from.X - center.X) * size, Y = center.Y + (from.Y - center.Y) * size } }
+    end
+    wave.RevealedHaven, wave.Positions, wave.TotalVerts = haven, ends, #ends
+    waves:OnRep_RevealedWaves()
+    log(("wave %d of the red gas drawn, down to %.0f%% of the city"):format(wave.Index + 1, size * size * 100))
+end
+
+-- The birthplaces the red gas will not reach in the wave being shown.
+local function safePlaces(center)
+    local places, gas = birthplaces(center), cityGas and UEHelpers.GetWorld().GameState.HolyIncense:Get()
+    if not (gas and valid(gas)) then return places end
+    local safe = {}
+    for _, place in ipairs(places) do
+        if not gas:IsLocationInsideHolyIncense(place, true) then safe[#safe + 1] = place end
+    end
+    return safe
 end
 
 -- In Prague the player is born locked in the tutorial's sewer, waiting for a mission to
@@ -410,6 +500,22 @@ local function armPlayer()
     if player and valid(player.Pawn) then log("starting weapon given to the player: " .. tostring(giveWeapon(player.Pawn, true))) end
 end
 
+-- The tutorial locks the powers until its lessons about them. The icons on the screen only
+-- notice the change when they are set up again.
+local function unlockPowers()
+    local player = human()
+    if not (player and valid(player.Pawn)) then return end
+    local powers = player:GetDisciplineComponenet()  -- the game's own spelling
+    for _, slot in ipairs(POWER_SLOTS) do powers:UnlockDisciplineSlot(slot) end
+    for _, icons in ipairs(FindAllOf("TBP_UI_Disciplines_C") or {}) do
+        if valid(icons) then
+            icons:OnInitializeDisciplineUi()
+            icons:Tutorial_Toggle_Silence_VFX(false)  -- the haze that covers them until the lesson
+        end
+    end
+    log("powers unlocked")
+end
+
 -- The body appears before the character's looks arrive from the server. In a network game,
 -- their arrival dresses it; here nothing does, so the game's own function is called.
 local function dressPlayer()
@@ -446,12 +552,47 @@ local function hushBot(bot)
     bot.Pawn.TakeDamageAkComp:SetOutputBusVolume(0)  -- what a player hears when they are hit
 end
 
--- Bots also draw it: unarmed bots only run away.
+-- Bots also draw it: unarmed bots only run away. They run too when their only gun is the starting
+-- one, looking for something better, so theirs is no longer marked as such.
 local function arm(i, bot)
-    local slot = 0
+    local slot, fists = 0, 3
+    -- A body only knows how it fights bare-handed after doing so once. Without that, the game
+    -- closes when another bot looks at one that is not holding its gun, as when it feeds.
+    bot:EquipWeaponForSlot(fists, true, true)
+    log("bot " .. i .. " knows its fists: " .. tostring(valid(bot.Pawn.MeleeWeaponComponent.EquippedWeaponType)))
     giveWeapon(bot.Pawn, false)
+    bot.Pawn.CombatComponent.DefaultRangedItemAsset = nil
     bot:EquipWeaponForSlot(slot, true, true)
     log("bot " .. i .. " armed: " .. tostring(bot:HasRangedWeaponCurrentlyEquipped()))
+end
+
+-- A bot without bullets only runs away, staring at who shoots it. In a real match it would find
+-- some on the way; here most ran dry within two minutes. Some also forget to reload.
+local function reload(i, bot)
+    local pawn = bot.Pawn
+    if pawn.bIsDowned or pawn:IsDead() then return end
+    local gun, spawned, bag = pawn.RangedWeaponComponent, 2, pawn.InventoryComponent
+    if gun:HasAmmo() or gun:IsInReload() then return end  -- HasAmmo is about the magazine only
+    if gun:GetInventoryAmmo() > 0 then bot:TryReload() return end
+    for slot = 0, 1 do
+        local bullets = bag:GetAmmoAssetOfSlot(slot)
+        if valid(bullets) then
+            bag:AddToInventory(bullets, spawned, pawn.CombatComponent:GetDefaultRangedStartingAmmo(), nil, false)
+            log("bot " .. i .. " got bullets")
+            return
+        end
+    end
+end
+
+-- The game makes weaker bots wait up to 3 seconds before shooting and care less about who
+-- shoots them, which looks like they are frozen. The weakest also never fight back when shot
+-- while they heal. Their aim already sets them apart.
+local function tuneBots()
+    local settings = StaticFindObject("/Script/Tiger.Default__TigerPlayerBotSubsystemSettings")
+    if not valid(settings) then return end
+    settings.BotCombatTransitionDelayMax = FIRE_DELAY
+    settings.AttackedResponsePriorityDifficultyThresholdMin = settings.AttackedResponsePriorityDifficultyThresholdMax
+    settings.MidHealFightOrFlightThreshold = 0
 end
 
 -- Server_SpawnBots is locked in the released game (its check always refuses), but the
@@ -470,6 +611,7 @@ local function addBots(count)
     local viewport = players[1].ViewportClient
     if valid(viewport) then viewport.MaxSplitscreenPlayers = MAX_PLAYERS end
     guarded(addGas)
+    guarded(tuneBots)
     firstBot = firstBot or #players + 1
     queued = queued + count
     return true
@@ -497,7 +639,9 @@ end
 local function botSpot(i, center)
     local places = released and birthplaces(center) or {}
     if #places > 1 then
-        local place = places[(i - firstBot) % (#places - 1) + 2]
+        -- The whole city is used, and the places right beside the player stay empty.
+        local step = math.max(1, (#places - 1) // (CITY_PLAYERS - 1))
+        local place = places[((i - firstBot + 1) * step - 1) % (#places - 1) + 2]
         return { X = place.X, Y = place.Y, Z = place.Z + 50 }
     end
     local angle = i * 2 * math.pi / BOTS
@@ -509,6 +653,8 @@ local function reach(a, b) return math.sqrt(apart(a, b) ^ 2 + (a.Z - b.Z) ^ 2) e
 
 -- A bot can be born where the city has not loaded, or get caught on something. If it stays
 -- in one place, out of the player's sight, it tries another of the ten closest birthplaces.
+-- Only the streets around the player are loaded, so most bots start far away, waiting. They
+-- come a few at a time, to take the places of who fell, and never crowd the player.
 local function unstick(i, bot, center)
     if not released or bot.Pawn:IsDead() then return end
     if hunters[i] or bot.Pawn.bIsDowned then still[i] = nil return end  -- these stay put for a reason
@@ -516,13 +662,27 @@ local function unstick(i, bot, center)
     if not rest or apart(at, rest) > 100 then
         still[i] = { X = at.X, Y = at.Y, since = os.time() }
     elseif os.time() - rest.since >= STUCK_WAIT and apart(at, center) > FAR then
-        local places = birthplaces(center)
+        local gas = cityGas and UEHelpers.GetWorld().GameState.HolyIncense:Get()
+        local doomed = gas and valid(gas) and gas:IsLocationInsideHolyIncense(at, true)
+        if nearby >= CROWD and not doomed then return end
+        local places = safePlaces(center)
         if #places < 2 then return end
-        local place = places[math.random(2, math.min(#places, 11))]
+        -- Near the player if there is room, or else just away from the gas.
+        local place = places[math.random(2, nearby < CROWD and math.min(#places, 11) or #places)]
         bot.Pawn:K2_TeleportTo({ X = place.X, Y = place.Y, Z = place.Z + 50 }, { Pitch = 0, Yaw = 0, Roll = 0 })
         still[i] = nil
+        if apart(place, center) < NEARBY then nearby = nearby + 1 end
         log("bot " .. i .. " was stuck and moved")
     end
+end
+
+-- The body of a player who is still alive.
+local function bodyOf(i)
+    local players = UEHelpers.GetGameInstance().LocalPlayers
+    if i > #players then return nil end  -- asking for a place beyond the end creates it, and the game closes
+    local player = players[i]
+    local pawn = valid(player) and valid(player.PlayerController) and player.PlayerController.Pawn
+    return valid(pawn) and not pawn:IsDead() and pawn or nil
 end
 
 -- Puts each new bot near the player, once its body exists, and keeps it
@@ -533,14 +693,22 @@ local function guideBots()
     if not firstBot then return end
     local game, player = UEHelpers.GetGameInstance(), human()
     if not (player and valid(player.Pawn)) then return end
+    local center = player.Pawn:K2_GetActorLocation()
+    nearby = 0
+    for i = firstBot, #game.LocalPlayers do
+        local body = bodyOf(i)
+        -- Whoever hangs where the city has not loaded is not here yet.
+        if body and apart(body:K2_GetActorLocation(), center) < NEARBY and not body.CharacterMovement:IsFalling() then nearby = nearby + 1 end
+    end
     for i = firstBot, #game.LocalPlayers do
         local bot = game.LocalPlayers[i].PlayerController
         if valid(bot) and valid(bot.Pawn) then
             if not placed[i] then
-                bot.Pawn:K2_TeleportTo(botSpot(i, player.Pawn:K2_GetActorLocation()), { Pitch = 0, Yaw = 0, Roll = 0 })
+                bot.Pawn:K2_TeleportTo(botSpot(i, center), { Pitch = 0, Yaw = 0, Roll = 0 })
                 placed[i] = true
             end
-            guarded(unstick, i, bot, player.Pawn:K2_GetActorLocation())
+            guarded(unstick, i, bot, center)
+            if armed[i] then guarded(reload, i, bot) end
             if not armed[i] then
                 armed[i] = true  -- even if it fails, so it is not repeated
                 -- Bots play on this same screen: without this, the numbers of the damage they
@@ -556,7 +724,9 @@ local function guideBots()
                 guarded(hushBot, bot)
             end
             local mind = bot.LocalAIController
-            if valid(mind) and valid(mind.BehaviorTree) and not hunters[i] then
+            -- In a match nobody fights before everybody has arrived.
+            local waiting = released and not started
+            if valid(mind) and valid(mind.BehaviorTree) and not hunters[i] and not waiting then
                 skills[i] = skills[i] or any(DIFFICULTIES[difficulty])
                 mind.BotDifficulty = skills[i]
                 local running = mind:RunBehaviorTree(mind.BehaviorTree)
@@ -572,13 +742,8 @@ end
 -- In matches bots finish who they down by diablerie, but in the tutorial mode the game makes
 -- them turn away from anybody downed. So the closest standing bot is taken there by hand, uses
 -- the game's own diablerie and then goes back to its behavior in guideBots.
-local function bodyOf(i)
-    local player = UEHelpers.GetGameInstance().LocalPlayers[i]
-    local pawn = valid(player) and valid(player.PlayerController) and player.PlayerController.Pawn
-    return valid(pawn) and not pawn:IsDead() and pawn or nil
-end
-
 local function hunt(i, hunter)
+    if i > #UEHelpers.GetGameInstance().LocalPlayers then hunters[i] = nil return end
     local bot, prey = bodyOf(i), bodyOf(hunter.prey)
     local mind = UEHelpers.GetGameInstance().LocalPlayers[i].PlayerController.LocalAIController
     if not valid(mind) then hunters[i] = nil return end
@@ -685,6 +850,7 @@ local function followMatch()
     if not started then
         started = alive
         log("the match begins with " .. started .. " players")
+        guarded(startGas)
     end
     -- Without a real match the counter falls back to zero on its own, so it is told every time.
     for _, counter in ipairs(FindAllOf("TBP_UI_GameStateTimer_C") or {}) do
@@ -737,7 +903,7 @@ local function step()
         lastMap, since, botsAdded = map, os.time(), false
         firstBot, placed, awake, armed, still = nil, {}, {}, {}, {}
         skills, queued, hunters, spared = {}, 0, {}, {}
-        started, ended, places, lostAt = nil, false, nil, nil
+        started, ended, places, lostAt, haven = nil, false, nil, nil, nil
         arrivedAt, released, ownGas, searching, hubDressed = nil, false, false, false, false
         log("map: " .. map)
     end
@@ -745,9 +911,10 @@ local function step()
     local inArena = os.time() - since >= SPAWN_WAIT and map:find("gym_botarena", 1, true)
     if not botsAdded and (inArena or released) then
         botsAdded = true  -- even if it fails halfway, so bots do not pile up
-        botsAdded = addBots(inArena and BOTS or CITY_BOTS)
+        botsAdded = addBots(inArena and BOTS or CITY_PLAYERS - #UEHelpers.GetGameInstance().LocalPlayers)
         if botsAdded then
             guarded(armPlayer)
+            guarded(unlockPowers)
             guarded(dressPlayer)
         end
     end
@@ -759,6 +926,7 @@ local function step()
     guarded(spawnBots)
     guideBots()
     guarded(followMatch)
+    guarded(drawWaves)
     guarded(populate)
 end
 
@@ -769,7 +937,9 @@ local function every(interval, callback)
 end
 
 every(INTERVAL_MS, step)
+RegisterInitGameStatePreHook(function() guarded(chooseGas) end)
 every(MOVIE_MS, skipMovie)
+every(MOVIE_MS, lockModes)
 every(HUNT_MS, finishDowned)
 
 local function bind(key, callback, ...)

@@ -81,6 +81,22 @@ POPUP = {
               "F1 abre a arena, F2 adiciona bots e F4 volta ao hub."),
 }
 
+# Name and description of each mode of the game, which only shows what the server says.
+MODES = {
+    "en": {
+        "br_solo": ("Blood Hunt", "Solo. Forty vampires in Prague and nobody on your side: be the last one standing."),
+        "br_trio": ("Blood Hunt", "Coming soon. Three vampires per team, hunting together."),
+        "br_duo": ("Blood Hunt", "Coming soon. The hunt in pairs."),
+        "tdm": ("Team Deathmatch", "Coming soon. Two teams, and death is not the end."),
+    },
+    "pt-BR": {
+        "br_solo": ("Caçada de Sangue", "Solo. Quarenta vampiros em Praga e ninguém do seu lado: seja o último de pé."),
+        "br_trio": ("Caçada de Sangue", "Em breve. Três vampiros por equipe, caçando juntos."),
+        "br_duo": ("Caçada de Sangue", "Em breve. A caçada em pares."),
+        "tdm": ("Mata-mata em Equipe", "Em breve. Duas equipes, e a morte não é o fim."),
+    },
+}
+
 
 def _own(language):
     return "pt-BR" if language.lower().startswith("pt") else "en"
@@ -89,6 +105,11 @@ def _own(language):
 def legal(document, language):
     texts = LEGAL[_own(language)]
     return texts.get(document, texts["other"])
+
+
+def mode_texts(name):
+    """The title and the description, each by language."""
+    return [{language: MODES[_own(language)][name][part] for language in LANGUAGES} for part in (0, 1)]
 
 
 def popup():
