@@ -1,7 +1,7 @@
 -- Simulates UE4SS to test the mod flow without the game. Usage: lua mod/test.lua
 local folder = arg[0]:match("^(.*)[/\\]") or "."
 local map, commands, tutorials, bots = "World /Game/ML_Boot", {}, 0, 0
-local now, loop, keys, queue, logs = 1000, nil, {}, {}, {}
+local now, loops, keys, queue, logs = 1000, {}, {}, {}, {}
 local function obj(t) t = t or {}; t.IsValid = function() return true end; return t end
 local null = { IsValid = function() return false end }
 local viewport = obj { MaxSplitscreenPlayers = 4 }
@@ -28,7 +28,7 @@ local world = obj {
     GameState = gameState,
     SpawnActor = function()
         gases = gases + 1
-        return obj { SetActorHiddenInGame = function(self, hidden) self.hidden = hidden end, SetActorEnableCollision = function() end }
+        return obj { WaveComponent = obj { CurrentCircumference = -1 }, SetActorHiddenInGame = function(self, hidden) self.hidden = hidden end, SetActorEnableCollision = function() end }
     end,
 }
 local mode = obj {
@@ -61,7 +61,20 @@ end
 print = function(s) logs[#logs + 1] = s end
 os.time = function() return now end
 ExecuteInGameThread = function(f) queue[#queue + 1] = f end
-LoopAsync = function(_, f) loop = f end
+LoopAsync = function(_, f) loops[#loops + 1] = f end
+local custom
+RegisterCustomProperty = function(p) custom = p end
+PropertyTypes = { FloatProperty = {} }
+local playing, skipped = false, 0
+local movies = {
+    obj { IsInViewport = function() return false end, CancelPlayback = function() error("closed movie") end },
+    obj {
+        IsInViewport = function() return true end,
+        AnimaticPlayer = obj { IsPlaying = function() return playing end },
+        CancelPlayback = function() skipped = skipped + 1; playing = false end,
+    },
+}
+FindAllOf = function(class) assert(class == "TBP_UI_MoviePlayer_C"); return movies end
 StaticFindObject = function() return obj() end
 RegisterKeyBind = function(k, f) keys[k] = f end
 Key = { F1 = 1, F2 = 2, F3 = 3, F4 = 4, F5 = 5 }
@@ -71,11 +84,12 @@ os.remove = function() travel = nil end
 dofile(folder .. "/PragueAfterDark/Scripts/main.lua")
 
 local function flush() local q = queue; queue = {}; for _, f in ipairs(q) do f() end end
-local function steps(n) for _ = 1, n do now = now + 2; assert(loop() == false); flush() end end
+local function steps(n) for _ = 1, n do now = now + 2; for _, f in ipairs(loops) do assert(f() == false) end; flush() end end
 local function press(k) keys[k](); flush() end
 
-for _ = 1, 20 do now = now + 2; loop() end
-assert(#queue == 1, "must not pile up steps while loading"); flush()
+assert(custom.Name == "CurrentCircumference" and custom.Type == PropertyTypes.FloatProperty)
+for _ = 1, 20 do now = now + 2; for _, f in ipairs(loops) do f() end end
+assert(#queue == #loops, "must not pile up steps while loading"); flush()
 steps(60); assert(tutorials == 0 and #commands == 0, "must leave the login alone")
 press(4); assert(#commands == 0, "must wait for the player")
 game.LocalPlayers[1] = obj { PlayerController = controller, ViewportClient = viewport }
@@ -86,13 +100,17 @@ map = "World /Game/ML_Prague"
 game.LocalPlayers[2] = obj { PlayerController = obj { Pawn = obj(), LocalAIController = newMind() } }
 steps(3); assert(not minds[1].running and moved == 0, "must leave the tutorial's own bots alone")
 game.LocalPlayers[2] = nil; minds = {}
-map = "World /Game/Gym_BotArena"; steps(5); assert(bots == 0, "must wait for the pawn")
+playing = true; steps(2); assert(skipped == 0, "must not skip a movie on another map")
+map = "World /Game/Maps/BenchmarkLevels/Gym_BotArena.Gym_BotArena"; playing = false; steps(1); assert(skipped == 0, "must wait for the movie to start")
+playing = true; steps(4); assert(skipped == 1, "must skip the opening movie once"); assert(bots == 0, "must wait for the pawn")
+playing = true; steps(1); assert(skipped == 1, "must leave later movies alone")
 controller.Pawn = obj { K2_GetActorLocation = function() return { X = 0, Y = 0, Z = 0 } end }; steps(9); assert(bots == 5, "must add bots once")
 assert(viewport.MaxSplitscreenPlayers == 32, "must make room for the bots")
 assert(moved == 5, "must place each bot once")
 for _, m in ipairs(minds) do assert(m.running == fight, "must give each bot the fighting behavior") end
 assert(weapons == 5 and equipped == 5, "must arm each bot once")
 assert(gases == 1 and state.HolyIncense.hidden, "must create the hidden red gas")
+assert(state.HolyIncense.WaveComponent.CurrentCircumference == 1000000, "must give the gas a size")
 press(2); steps(2); assert(bots == 10 and weapons == 10)
 assert(gases == 1, "must keep the red gas that exists")
 tutorialMode = false; press(2); assert(bots == 10, "other game modes cannot add bots"); tutorialMode = true

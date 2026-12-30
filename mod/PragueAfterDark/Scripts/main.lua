@@ -7,9 +7,11 @@
 local UEHelpers = require("UEHelpers")
 
 local INTERVAL_MS = 2000
+local MOVIE_MS = 250      -- how often to look for the opening movie
 local SPAWN_WAIT = 6     -- seconds in the arena before adding bots
 local BOTS = 5
 local MAX_PLAYERS = 32  -- the game allows 8 local players, and bots count
+local GAS_SIZE = 1000000 -- circumference of the safe area, in centimeters
 local DISTANCE = 1500    -- from the player to the new bots, in centimeters
 local TRAVEL_FILE = (os.getenv("TEMP") or ".") .. "\\PragueAfterDark-travel.txt"
 local MAPS = {
@@ -27,9 +29,19 @@ local firstBot = nil     -- position of our first bot among the local players
 local placed = 0         -- position of the last bot already put near the player
 local awake = {}         -- bots whose behavior was logged
 local armed = {}         -- bots that already got their weapon
-local waiting = false    -- a step is queued; do not pile up more while the game loads
+local movieMap = nil     -- map just opened, whose opening movie must be skipped
 
 local function log(text) print("[PragueAfterDark] " .. text .. "\n") end
+
+-- The game does not expose the current size of the gas, which is kept 0x2C bytes after
+-- the time of its first wave. A failure here must not stop the rest of the mod.
+local registered, problem = pcall(RegisterCustomProperty, {
+    Name = "CurrentCircumference",
+    Type = PropertyTypes.FloatProperty,
+    BelongsToClass = "/Script/Tiger.TigerHolyIncenseWaveComponent",
+    OffsetInternal = { Property = "AssaultStartTime", RelativeOffset = 0x2C },
+})
+if not registered then log("error: " .. tostring(problem)) end
 
 local function valid(object) return object ~= nil and object:IsValid() end
 
@@ -65,12 +77,28 @@ local function openMap(name)
     log("opening: " .. name)
     removeBots()
     system:ExecuteConsoleCommand(world, "open " .. MAPS[name], player)
+    movieMap = MAPS[name]:lower():match("^[^?]+")
     return true
+end
+
+-- The tutorial mode plays its opening movie on every map. This ends it the way the game's
+-- own skip key does, so the mode goes on normally. The real tutorial keeps its movie.
+local function skipMovie()
+    if not movieMap or not currentMap():find(movieMap, 1, true) then return end
+    for _, movie in ipairs(FindAllOf("TBP_UI_MoviePlayer_C") or {}) do
+        if valid(movie) and movie:IsInViewport() and movie.AnimaticPlayer:IsPlaying() then
+            movieMap = nil
+            movie:CancelPlayback()
+            log("opening movie skipped")
+            return
+        end
+    end
 end
 
 -- Bots choose where to walk by asking the red gas which places are safe, and without it
 -- they never find a destination. The arena has no gas, so it gets a hidden one with no
--- waves, which makes every place safe.
+-- waves, which makes every place safe. Bots also search only as far as the size of the
+-- gas, which is -1 before the first wave, so it gets a size larger than the arena.
 local function addGas()
     local world = UEHelpers.GetWorld()
     local state = valid(world) and world.GameState
@@ -81,7 +109,8 @@ local function addGas()
     gas:SetActorHiddenInGame(true)
     gas:SetActorEnableCollision(false)
     state.HolyIncense = gas
-    log("red gas ready: " .. tostring(valid(state.HolyIncense:Get())))
+    gas.WaveComponent.CurrentCircumference = GAS_SIZE
+    log("red gas ready: " .. tostring(valid(state.HolyIncense:Get())) .. ", size " .. gas.WaveComponent.CurrentCircumference)
 end
 
 -- Gives a bot the game's own starting weapon and ammunition, as the match does when a
@@ -160,6 +189,7 @@ local function startTutorial()
     local game = UEHelpers.GetGameInstance()
     if not valid(game) then return log("not ready to start the tutorial") end
     log("starting the tutorial")
+    movieMap = nil
     game:LaunchTutorialNative()
 end
 
@@ -187,16 +217,22 @@ local function step()
     guideBots()
 end
 
-LoopAsync(INTERVAL_MS, function()
-    if not waiting then
-        waiting = true
-        ExecuteInGameThread(function()
-            guarded(step)
-            waiting = false
-        end)
-    end
-    return false  -- keep running
-end)
+local function every(interval, callback)
+    local waiting = false  -- one call is queued; do not pile up more while the game loads
+    LoopAsync(interval, function()
+        if not waiting then
+            waiting = true
+            ExecuteInGameThread(function()
+                guarded(callback)
+                waiting = false
+            end)
+        end
+        return false  -- keep running
+    end)
+end
+
+every(INTERVAL_MS, step)
+every(MOVIE_MS, skipMovie)
 
 local function bind(key, callback, ...)
     local args = { ... }
