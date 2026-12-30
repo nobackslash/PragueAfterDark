@@ -46,8 +46,8 @@ class ServerTest(unittest.TestCase):
 
     def test_new_account_is_empty(self):
         t = self.transactional()
-        self.assertEqual((t["PlayerLevel"], t["PlayerLevelExp"], t["PremiumCurrencyBalance"]), (1, 0, 0))
-        self.assertEqual(t["InventoryItems"], [])
+        self.assertEqual((t["GenericExps"]["player"], t["PremiumCurrencyBalance"]), ({"Level": 1, "Exp": 0}, 0))
+        self.assertEqual(t["InventoryItems"], {})
 
     def test_levels_up_and_survives_restart(self):
         s, r = self.request("/local/match", {"id": "m1", "seconds": 1200, "kills": 5})
@@ -55,7 +55,7 @@ class ServerTest(unittest.TestCase):
         self.stop()
         self.start()
         t = self.transactional()
-        self.assertEqual((t["PlayerLevel"], t["PlayerLevelExp"]), (2, 95))
+        self.assertEqual(t["GenericExps"]["player"], {"Level": 2, "Exp": 95})
 
     def test_repeated_match_adds_nothing(self):
         m = {"id": "m1", "seconds": 60, "kills": 1}
@@ -79,11 +79,11 @@ class ServerTest(unittest.TestCase):
 
     def test_game_routes(self):
         for path, field in (("/health", "Service"), ("/playerdata/tickets/getPlayerInfo", "PlayerName"),
-                            ("/playerdata/seasonConfigs/0", "SeasonStartDate"),
+                            ("/playerdata/seasonConfigs/0", "Config"),
                             ("/playerdata/gameClientVersion/1", "VersionIsValid"),
                             ("/loginqueue/login/queue", "Token"),
                             ("/session/regions/1", "AvailableRegions"),
-                            ("/config/configuration/gamemodes", "GameModes"),
+                            ("/config/configuration/gamemodes/0", "Config"),
                             ("/playerdata/player/premiumcurrency/balance", "Balance")):
             s, r = self.request(path)
             self.assertTrue(s == 200 and r["Ok"] and field in r, path)
@@ -91,10 +91,15 @@ class ServerTest(unittest.TestCase):
     def test_characters_with_and_without_prefix(self):
         for base in ("", "/playerdata"):
             r = self.request(base + "/player/characters")[1]
-            self.assertEqual([c["Data"]["ArchetypeType"] for c in r["Characters"]], list(ARCHETYPES))
+            self.assertEqual([c["CharacterId"] for c in r["Characters"]], list(range(1, len(ARCHETYPES) + 1)))
             r = self.request(base + "/player/characters/3")[1]
-            self.assertEqual(r["Character"]["UniqueCharacterID"]["SlotIndex"], 3)
+            self.assertEqual(r["Character"]["CharacterId"], 3)
         self.assertEqual(self.request("/player/characters/99")[0], 200)
+
+    def test_ticket_is_complete(self):
+        r = self.request("/playerdata/tickets", {"devPlayerName": "x"})[1]
+        for field in ("Ticket", "PlayerId", "SharkmobUserName", "DesiredRefreshIntervalMinutes"):
+            self.assertTrue(r[field], field)  # the game refuses empty or zero values
 
     def test_unknown_route_is_logged(self):
         self.assertTrue(self.request("/nothing-here")[1]["Ok"])

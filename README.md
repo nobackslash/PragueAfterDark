@@ -76,7 +76,7 @@ Close the game before using it.
 | `python pad.py play` | Starts the server and opens the game directly, without anti-cheat. Double-clicking `play.bat` does the same |
 | `python pad.py uninstall` | Undoes everything `install` did and keeps your progress |
 
-The game signs in through Steam, using its own option `-DisableSharkmobAccounts` (not confirmed in the game yet).
+The game skips the account form, using its own option `-DisableSharkmobAccounts`. On the "development login" screen, press the login button (not confirmed to go through yet).
 
 If the game asks for an account, do not use a real password: nothing checks it.
 

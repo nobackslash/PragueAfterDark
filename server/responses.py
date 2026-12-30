@@ -21,19 +21,12 @@ ASSETS = Path(__file__).resolve().parent / "assets"
 LOCAL_HTTPS = "https://127.0.0.1:8080"
 STEAM_CHANNEL, SHARKMOB_CHANNEL = 21, 25
 
-# ETigerPowerKitType, without None, Count and the unreleased Epsilon01.
+# ETigerPowerKitType, from 1 to 8. None is 0; 9 is the unreleased Epsilon01.
 ARCHETYPES = ("Veteran", "Outlaw", "Siren", "Nightingale",
               "Animalist", "Technocrat", "Ventrue01", "Ventrue02")
 
-APPEARANCE = {
-    "PersistentAppearance": {"OutfitConfig": "", "OutfitId": 0, "HoodieIndex": 0},
-    "BodyType": "Male",
-    "EmoteIds": [],
-    **dict.fromkeys((
-        "HeadId", "SkinColorIndex", "HairId", "HairColorId", "EyeColorId", "TattooId",
-        "FacePaintId", "HeadgearId", "EyewearId", "PiercingSetId", "EyebrowShapeId",
-        "EyebrowColorId", "BeardId", "BeardColorId", "BodyTypeModifierId"), 0),
-}
+LOCAL_IP = {"PublicIpv4": "127.0.0.1", "PublicIpv6": ""}
+
 
 def ok(**fields):
     return {"Ok": True, "Retryable": False, "Error": "", **fields}
@@ -41,32 +34,29 @@ def ok(**fields):
 
 # ---- Player ----
 
-def character(slot):
-    return {
-        "UniqueCharacterID": {"SlotIndex": slot},
-        "Data": {"ArchetypeType": ARCHETYPES[slot], "CharacterAppearance": APPEARANCE,
-                 "SelectedPerks": []},
-        "LastUsedAt": 0,
-    }
+def character(number):
+    # Without appearance data the game falls back to the archetype's starter look.
+    return {"CharacterId": number, "Data": "", "LastUsedAt": 0}
 
 
 def player(profile):
     return ok(
         Transactional={
+            "Version": 1,
             "SeasonId": 0,
             "SeasonLevel": 1,
             "SeasonLevelExp": 0,
             "SeasonPlacementExpBonusPercentage": 0,
-            "InventoryItems": [],
-            "Outfits": [],
-            "ArchetypeData": [],
+            # Archetypes would be "Arch_1" to "Arch_8".
+            # Assumption: Exp is the XP into the level, not the total.
+            "GenericExps": {"player": {"Level": profile["level"], "Exp": profile["level_xp"]}},
+            "InventoryItems": {},
+            "CustomizationConfigs": {},
             "Rating": 0.0,
+            "RankPoints": 0,
             "PremiumCurrencyBalance": profile["premium_currency"],
-            "PlayerLevel": profile["level"],
-            # Assumption: this is the XP into the level, not the total.
-            "PlayerLevelExp": profile["level_xp"],
         },
-        Data=json.dumps(character(0)),
+        Data="{}",
         CardData="0 0 0",
         Banned=False, BanReason=0, BanEndsAt="",
         Muted=False, MutedReason=0, MutedEndsAt="",
@@ -75,10 +65,10 @@ def player(profile):
 
 def characters(rest):
     if not rest:
-        return ok(Characters=[character(i) for i in range(len(ARCHETYPES))])
-    slot = rest.split("/")[0]
-    if slot.isdecimal() and int(slot) < len(ARCHETYPES):
-        return ok(Character=character(int(slot)))
+        return ok(Characters=[character(i + 1) for i in range(len(ARCHETYPES))])
+    number = rest.split("/")[0]
+    if number.isdecimal() and 1 <= int(number) <= len(ARCHETYPES):
+        return ok(Character=character(int(number)))
     return None
 
 
@@ -91,33 +81,29 @@ def regions():
 
 
 def game_modes():
-    return ok(Active=True, GameModes=[{
-        "Id": "br_solo", "SessionType": "Match", "Active": True, "MapId": 3, "TeamSize": 1,
-        "PlayerLevelRequirement": 0, "EnterDownedSetting": 0,
-        "AutofillEnabled": True, "RefillEnabled": True, "Difficulty": 1,
-    }])
+    branch = {"SeasonId": 0, "Revision": 1, "IsDefault": True, "Name": "local", "GameModes": [{
+        "Id": "br_solo",
+        "Active": {"Start": "2024-01-01 00:00:00", "End": "2099-01-01 00:00:00"},
+        "Hidden": False,
+        "Name": {"en": "Solo"},
+        "Body": {"en": "PragueAfterDark, offline with bots."},
+        "TileUrl": "",
+        "PlayerCount": {"Min": 1, "Max": 1},
+        "PlayerLevelRequirement": {"Min": 0, "Max": 1000},
+        "GroupingMode": {"Type": 0, "GroupSize": 1},
+        "MatchMode": 0,
+        "MatchmakingPlatform": 0,
+        "DsSettings": {"Botfilling": {"AutofillEnabled": True, "RefillEnabled": True, "Difficulty": 1}},
+    }]}
+    return ok(AlreadyOnLatestRevision=False, Config=json.dumps(branch))
 
 
 def season():
     start, end = "2024-01-01T00:00:00.000Z", "2099-01-01T00:00:00.000Z"
-    config = {
-        "SeasonId": 0,
-        "SeasonStartDate": start, "SeasonEndDate": end,
-        "BattlepassStartDate": start, "BattlepassEndDate": end,
-        "BattlePassItemId": "Battlepass:Season0", "BattlepassBannerTexture": "",
-        "DefaultVendorSubLevelName": "SL_Elysium_Vendor",
-        "SoftCurrencyMatchRewardItemId": "Currency:Soft",
-        "SoftCurrencyMatchRewardMultiplier": 1.0,
-        **{field: {} for field in ("SoftCurrencyPlacementBonus", "DailyChallengeExpReward",
-                                   "PersistentDailyChallengeTokenReward")},
-        **{field: [] for field in (
-            "BattlepassRewards", "FreeRewards", "PlayerLevelRewards", "ArchetypeLevelRewards",
-            "PlayerExpRequirements", "ArchetypeExpRequirements", "SeasonExpRequirements",
-            "PlayerExperiences", "SeasonExperiences", "DailyRewards", "WeeklyChallenges",
-            "SpecialItemPrices")},
-    }
-    # We do not know whether the game reads this at the root or inside SeasonConfig.
-    return ok(SeasonConfig=config, **config)
+    config = {"Id": 0, "SeasonStartDate": start, "SeasonEndDate": end,
+              "BattlepassStartDate": start, "BattlepassEndDate": end}  # no rewards yet
+    now = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
+    return ok(Config=json.dumps(config), CurrentDateTime=now, **LOCAL_IP)
 
 
 # ---- Login (INTL SDK) ----
@@ -230,11 +216,13 @@ def _route(path, query, profile):
         return characters(c[len("/player/characters"):].strip("/"))
     if c == "/player/premiumcurrency/balance":
         return ok(Balance=profile["premium_currency"])
-    if c.startswith("/tickets"):
-        return ok(PlayerId=PLAYER, SharkmobUserId=PLAYER, PlayerName=PLAYER_NAME, Channel=0,
-                  PlayerPlatform=0)
+    if c == "/tickets/getPlayerInfo":
+        return ok(PlayerId=PLAYER, SharkmobUserId=PLAYER, PlayerName=PLAYER_NAME, Channel=0)
+    if c == "/tickets":  # the login itself; the game refuses it if any of these is empty or zero
+        return ok(Ticket=TOKEN, PlayerId=PLAYER, SharkmobUserName=PLAYER_NAME,
+                  DesiredRefreshIntervalMinutes=60.0)
     if c.startswith("/gameClientVersion/"):
-        return ok(VersionIsValid=True)
+        return ok(VersionIsValid=True, **LOCAL_IP)
     if c.startswith("/seasonConfigs"):
         return season()
     if c.startswith("/loginqueue/"):
