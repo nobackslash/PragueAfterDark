@@ -281,13 +281,25 @@ local function skipMovie()
     end
 end
 
--- Gives a bot the game's own starting weapon and ammunition, as the match does when a
--- player is born. Unarmed bots only run away.
-local function arm(i, bot)
-    local combat, slot, spawned = bot.Pawn.CombatComponent, 0, 2
+-- In a real match everyone is born with the game's starting weapon (a common pistol and 36
+-- bullets) unless they already carry a gun. The tutorial mode skips that.
+local function giveWeapon(pawn, notify)
+    local combat, guns, spawned = pawn.CombatComponent, 0, 2
     local weapon = combat:GetDefaultRangedItem()
-    if not valid(weapon) then return log("bot " .. i .. " has no starting weapon") end
-    bot.Pawn.InventoryComponent:AddToInventory(weapon, spawned, combat:GetDefaultRangedStartingAmmo(), nil, false)
+    if not valid(weapon) or pawn.InventoryComponent:HasItemInCategory(guns) then return false end
+    pawn.InventoryComponent:AddToInventory(weapon, spawned, combat:GetDefaultRangedStartingAmmo(), nil, notify)
+    return true
+end
+
+local function armPlayer()
+    local player = human()
+    if player and valid(player.Pawn) then log("starting weapon given to the player: " .. tostring(giveWeapon(player.Pawn, true))) end
+end
+
+-- Bots also draw it: unarmed bots only run away.
+local function arm(i, bot)
+    local slot = 0
+    giveWeapon(bot.Pawn, false)
     bot:EquipWeaponForSlot(slot, true, true)
     log("bot " .. i .. " armed: " .. tostring(bot:HasRangedWeaponCurrentlyEquipped()))
 end
@@ -417,6 +429,7 @@ local function step()
     if not botsAdded and (inArena or released) then
         botsAdded = true  -- even if it fails halfway, so bots do not pile up
         botsAdded = addBots()
+        if botsAdded then guarded(armPlayer) end
     end
     if hubIncomplete and onOwnMap() then openMap("hub") end
     travel()

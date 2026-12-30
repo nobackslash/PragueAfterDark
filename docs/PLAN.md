@@ -55,6 +55,7 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - The first Q shows the game's two-minute rules video. The game forgets it was shown, so the mod keeps a file next to the game's saved files and the video plays only once.
 - The mode card was locked as "group too large" because the group size field is `GroupSize`, not `GroupingMode`.
 - The tutorial's bots have difficulty 0; the game's setting is 1. The mod uses 0.6 (F6 changes it). In the arena they downed a player standing still within seconds. Not measured in Prague.
+- Everyone in a real match is born with a common pistol and 36 bullets, unless they already carry a gun (modes with respawn can turn this off). The tutorial mode skips that, so the mod does it. Seen in the game: Prague's bots carry the pistol and pick up better weapons on their own. Giving it to the player is only covered by the tests so far.
 - The server keeps the character's looks (`/player/characters/N/data`) and the tests cover it, but the game has not been seen sending them yet.
 
 Everything below comes from reading the game files. It shows what exists, not that it works.

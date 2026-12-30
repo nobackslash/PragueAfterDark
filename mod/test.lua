@@ -45,7 +45,7 @@ local mode = obj {
     SpawnTutorialBot = function()
         bots = bots + 1
         local combat = obj { GetDefaultRangedItem = function() return pistol end, GetDefaultRangedStartingAmmo = function() return 36 end }
-        local inventory = obj { AddToInventory = function(_, item, _, count) assert(item == pistol and count == 36); weapons = weapons + 1 end }
+        local inventory = obj { HasItemInCategory = function() return false end, AddToInventory = function(_, item, _, count) assert(item == pistol and count == 36); weapons = weapons + 1 end }
         local pawn
         pawn = obj { CombatComponent = combat, InventoryComponent = inventory, at = { X = 0, Y = 0 }, IsDead = function(self) return self.dead end,
             K2_GetActorLocation = function(self) return self.at end, K2_TeleportTo = function(_, spot) pawn.at = spot; assert(spot.X and spot.Z == 100); moved = moved + 1; places[spot.X] = true; return true end }
@@ -164,7 +164,13 @@ assert(hidden == 0, "must keep the objectives of the real tutorial"); assert(lis
 map = "World /Game/Maps/BenchmarkLevels/Gym_BotArena.Gym_BotArena"; playing = false; steps(1); assert(skipped == 0, "must wait for the movie to start")
 playing = true; steps(4); assert(skipped == 1, "must skip the opening movie once"); assert(hidden == 1 and objectives.visibility == 1, "must hide the empty objectives once"); assert(bots == 0, "must wait for the pawn")
 movieName = "FileMediaSource V_TUTORIAL_TRAINING_01_EN"; playing = true; steps(1); assert(skipped == 1, "must leave other movies alone"); playing = false; movieName = "FileMediaSource V_TUTORIAL_INTRO_01_EN"
-controller.Pawn = obj { K2_GetActorLocation = function() return { X = 0, Y = 0, Z = 0 } end }; steps(9); assert(bots == 5, "must add bots once")
+local gun, gifts = false, 0
+local function carrier(body)
+    body.CombatComponent = obj { GetDefaultRangedItem = function() return pistol end, GetDefaultRangedStartingAmmo = function() return 36 end }
+    body.InventoryComponent = obj { HasItemInCategory = function() return gun end, AddToInventory = function(_, item, source, count) assert(item == pistol and source == 2 and count == 36); gifts = gifts + 1 end }
+    return obj(body)
+end
+controller.Pawn = carrier { K2_GetActorLocation = function() return { X = 0, Y = 0, Z = 0 } end }; steps(9); assert(bots == 5, "must add bots once")
 assert(viewport.MaxSplitscreenPlayers == 32, "must make room for the bots")
 assert(moved == 5, "must place each bot once")
 for _, m in ipairs(minds) do assert(m.running == fight, "must give each bot the fighting behavior") end
@@ -172,6 +178,7 @@ assert(mode.BotDifficulty == 0.6 and minds[1].BotDifficulty == 0.6, "must raise 
 press(6); steps(1); assert(minds[1].BotDifficulty == 1); press(6); steps(1); assert(minds[1].BotDifficulty == 0.3); press(6)
 assert(counter.visible == 0 and #searches == 2, "must leave matches alone")
 assert(weapons == 5 and equipped == 5, "must arm each bot once")
+assert(gifts == 1, "must give the player the starting weapon once"); gun = true
 assert(gases == 1 and state.HolyIncense.hidden, "must create the hidden red gas")
 assert(state.HolyIncense.WaveComponent.CurrentCircumference == 1000000, "must give the gas a size")
 press(2); steps(2); assert(bots == 10 and weapons == 10)
@@ -181,7 +188,7 @@ press(3); assert(commands[3] == "open /Game/Generated/WorldStreaming/ML_Prague_S
 assert(removed == 10 and #game.LocalPlayers == 1, "bots must leave before the map changes")
 playing = false; map = "World /Game/Generated/WorldStreaming/ML_Prague_Streamed.ML_Prague_Streamed"
 local here = 0
-controller.Pawn = obj {
+controller.Pawn = carrier {
     K2_GetActorLocation = function() return { X = here, Y = 0, Z = 50 } end,
     K2_TeleportTo = function(_, spot) here = spot.X; return true end,
 }
@@ -191,6 +198,7 @@ state.HolyIncense = obj { K2_DestroyActor = function() destroyed = destroyed + 1
 playing, places = true, {}; steps(1); assert(skipped == 2)
 steps(2); assert(here >= 1000 and unlocked == 0 and bots == 10, "must reach the city before the release")
 steps(8); assert(unlocked == 1 and bots == 15, "must release the player once and then add bots")
+assert(gifts == 1, "must not give a gun to who has one")
 assert(not places[here] and next(places), "bots must take other birthplaces")
 moved = 0; local stuck = game.LocalPlayers[2].PlayerController.Pawn
 for i = 2, 6 do game.LocalPlayers[i].PlayerController.Pawn.dead = true end
