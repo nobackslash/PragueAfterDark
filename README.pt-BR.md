@@ -82,6 +82,7 @@ Feche o jogo antes de usar.
 | F2 | Adiciona mais 5 bots |
 | F3 | Abre Praga (experimental) |
 | F4 | Abre o hub |
+| F5 | Inicia o tutorial |
 
 ### Testes
 

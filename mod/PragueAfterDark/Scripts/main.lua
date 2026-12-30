@@ -1,14 +1,11 @@
--- PragueAfterDark: takes the offline game to the hub and the arenas (runs on UE4SS).
---   boot -> tutorial -> hub (Elysium) -> F1 opens the bot arena
---   F1 bot arena   F2 add bots   F3 Prague (experimental)   F4 hub
+-- PragueAfterDark: shortcuts to places in the offline game (runs on UE4SS).
+--   F1 bot arena   F2 add bots   F3 Prague (experimental)   F4 hub   F5 tutorial
+-- The game is left alone otherwise, so it can log in to the local server by itself.
 -- Game functions are only called on the game thread, once per timer step.
 
 local UEHelpers = require("UEHelpers")
 
 local INTERVAL_MS = 2000
-local MIN_WAIT = 15      -- seconds at boot before starting the tutorial
-local MAX_WAIT = 60      -- go on even if the movie still looks active
-local LOGIN_WAIT = 45    -- seconds the game gets to log in by itself after the tutorial
 local SPAWN_WAIT = 6     -- seconds in the arena before adding bots
 local BOTS = 5
 local MAPS = {
@@ -17,8 +14,6 @@ local MAPS = {
     prague = "/Game/Generated/WorldStreaming/ML_Prague_Streamed",
 }
 
-local stage = "boot"     -- boot -> tutorial -> free
-local sawPrague = false
 local lastMap = nil
 local since = 0          -- when the current map was first seen
 local botsAdded = false
@@ -69,10 +64,9 @@ end
 
 local function startTutorial()
     local game = UEHelpers.GetGameInstance()
-    if not valid(game) then return false end
+    if not valid(game) then return log("not ready to start the tutorial") end
     log("starting the tutorial")
     game:LaunchTutorialNative()
-    return true
 end
 
 local function step()
@@ -81,27 +75,7 @@ local function step()
         lastMap, since, botsAdded = map, os.time(), false
         log("map: " .. map)
     end
-    local seconds = os.time() - since
-    local atBoot = map:find("ml_boot", 1, true) ~= nil
-
-    if stage == "boot" and atBoot then
-        local movie = valid(FindFirstOf("TBP_UI_MoviePlayer_C"))
-        local ready = seconds >= MIN_WAIT and not movie
-        if (ready or seconds >= MAX_WAIT) and startTutorial() then
-            stage = "tutorial"
-        end
-    elseif stage == "tutorial" then
-        sawPrague = sawPrague or map:find("ml_prague", 1, true) ~= nil
-        -- Finishing the tutorial sends the game back to boot, where it logs in by itself.
-        if sawPrague and not atBoot and not map:find("ml_prague", 1, true) and map ~= "" then
-            log("the game left boot by itself")
-            stage = "free"
-        elseif sawPrague and atBoot and seconds >= LOGIN_WAIT and openMap("hub") then
-            stage = "free"
-        end
-    end
-
-    if not botsAdded and seconds >= SPAWN_WAIT and map:find("gym_botarena", 1, true) then
+    if not botsAdded and os.time() - since >= SPAWN_WAIT and map:find("gym_botarena", 1, true) then
         botsAdded = addBots()
     end
 end
@@ -129,13 +103,10 @@ local function bind(key, callback, ...)
     end)
 end
 
-local function go(name)
-    if openMap(name) then stage = "free" end
-end
-
-bind(Key.F1, go, "arena")
+bind(Key.F1, openMap, "arena")
 bind(Key.F2, addBots)
-bind(Key.F3, go, "prague")
-bind(Key.F4, go, "hub")
+bind(Key.F3, openMap, "prague")
+bind(Key.F4, openMap, "hub")
+bind(Key.F5, startTutorial)
 
-log("loaded (F1 bot arena, F2 add bots, F3 Prague, F4 hub)")
+log("loaded (F1 bot arena, F2 add bots, F3 Prague, F4 hub, F5 tutorial)")

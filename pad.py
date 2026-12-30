@@ -28,6 +28,8 @@ BACKUP = ROOT / "backup"
 DOWNLOADS = ROOT / "downloads"
 APP_ID = "760160"
 EXE = "Tiger-Win64-Shipping.exe"
+# steam_appid.txt puts the game in a developer mode that leaves Steam off; this turns it on.
+GAME_ARGS = ["-SetPlatformOSS=steam"]
 SERVER = "http://127.0.0.1:8080"
 
 UE4SS_URL = "https://github.com/UE4SS-RE/RE-UE4SS/releases/download/v4.0.0/UE4SS_v4.0.0.zip"
@@ -296,7 +298,7 @@ def play(game):
         else:
             raise Problem("The server did not answer.")
         print("Opening the game. Close it to stop the server.")
-        subprocess.run([str(folder / EXE)], cwd=folder)
+        subprocess.run([str(folder / EXE), *GAME_ARGS], cwd=folder)
     except KeyboardInterrupt:
         pass
     finally:

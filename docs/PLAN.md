@@ -29,6 +29,8 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - It asks our server for the regions, the client version and the login queue. Then the mod opened the hub, which may have cut the login short. No player data was requested, so the level does not reach the game yet.
 - The arena opens empty: bots must be created by a separate call. The function `Server_SpawnBots` on the player controller is complete in the released executable, and the mod now calls it (not tested yet).
 
+- With `steam_appid.txt` next to it, the executable enters a developer mode and leaves Steam off, so the login stops with a "Steam is not running" message. Its own option `-SetPlatformOSS=steam` should turn Steam on (not tested yet).
+
 Everything below comes from reading the game files. It shows what exists, not that it works.
 
 **Achievements**

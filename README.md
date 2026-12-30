@@ -82,6 +82,7 @@ Close the game before using it.
 | F2 | Adds 5 more bots |
 | F3 | Opens Prague (experimental) |
 | F4 | Opens the hub |
+| F5 | Starts the tutorial |
 
 ### Tests
 
