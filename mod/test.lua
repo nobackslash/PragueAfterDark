@@ -1,4 +1,5 @@
 -- Simulates UE4SS to test the mod flow without the game. Usage: lua mod/test.lua
+math.randomseed(1)  -- the same draws every time
 local folder = arg[0]:match("^(.*)[/\\]") or "."
 local map, commands, tutorials, bots = "World /Game/ML_Boot", {}, 0, 0
 local now, loops, keys, queue, logs = 1000, {}, {}, {}, {}
@@ -191,11 +192,17 @@ local function carrier(body)
     return obj(body)
 end
 controller.Pawn = carrier { K2_GetActorLocation = function() return { X = 0, Y = 0, Z = 0 } end }; steps(9); assert(bots == 5, "must add bots once")
-assert(viewport.MaxSplitscreenPlayers == 32, "must make room for the bots")
+assert(viewport.MaxSplitscreenPlayers == 64, "must make room for the bots")
 assert(moved == 5, "must place each bot once")
 for _, m in ipairs(minds) do assert(m.running == fight, "must give each bot the fighting behavior") end
-assert(mode.BotDifficulty == 1 and minds[1].BotDifficulty == 1, "must raise the difficulty of the bots")
-press(6); steps(1); assert(minds[1].BotDifficulty == 0.3); press(6); steps(1); assert(minds[1].BotDifficulty == 0.6); press(6)
+local function levels()
+    local seen = {}
+    for _, m in ipairs(minds) do seen[m.BotDifficulty] = true end
+    return (seen[0.3] and "easy " or "") .. (seen[0.6] and "medium " or "") .. (seen[1] and "hard" or "")
+end
+for _, m in ipairs(minds) do assert(m.BotDifficulty == 0.3 or m.BotDifficulty == 0.6 or m.BotDifficulty == 1, "each bot must draw a difficulty") end
+local drawn = minds[1].BotDifficulty; steps(5); assert(minds[1].BotDifficulty == drawn, "must keep what each bot drew")
+press(6); steps(1); assert(levels() == "easy "); press(6); steps(1); assert(levels() == "medium "); press(6); steps(1); assert(levels() == "hard"); press(6)
 assert(counter.visible == 0 and #searches == 2, "must leave matches alone")
 assert(weapons == 5 and equipped == 5, "must arm each bot once")
 assert(pause() == "match", "must offer to leave the match")
@@ -225,7 +232,7 @@ for i = 2, 6 do
 end
 assert(gases == 1 and state.HolyIncense.hidden, "must create the hidden red gas")
 assert(state.HolyIncense.WaveComponent.CurrentCircumference == 1000000, "must give the gas a size")
-press(2); steps(2); assert(bots == 10 and weapons == 10)
+press(2); steps(1); assert(bots == 7, "must create the bots little by little"); steps(3); assert(bots == 10 and weapons == 10)
 assert(gases == 1, "must keep the red gas that exists")
 tutorialMode = false; press(2); assert(bots == 10, "other game modes cannot add bots"); tutorialMode = true
 press(3); assert(commands[3] == "open /Game/Generated/WorldStreaming/ML_Prague_Streamed?game=Tutorial")
@@ -241,11 +248,12 @@ local destroyed = 0
 state.HolyIncense = obj { K2_DestroyActor = function() destroyed = destroyed + 1 end }
 playing, places = true, {}; steps(1); assert(skipped == 2)
 steps(2); assert(here >= 1000 and unlocked == 0 and bots == 10, "must reach the city before the release")
-steps(8); assert(unlocked == 1 and bots == 15, "must release the player once and then add bots")
+steps(20); assert(unlocked == 1 and bots == 30, "must release the player once and then add bots")
+assert(levels() == "easy medium hard", "bots must differ in difficulty")
 assert(gifts == 1, "must not give a gun to who has one")
 assert(not places[here] and next(places), "bots must take other birthplaces")
 moved = 0; local stuck = game.LocalPlayers[2].PlayerController.Pawn
-for i = 2, 6 do game.LocalPlayers[i].PlayerController.Pawn.dead = true end
+for i = 2, 21 do game.LocalPlayers[i].PlayerController.Pawn.dead = true end
 steps(12); assert(moved == 0, "must not move dead bots")
 stuck.dead = false; stuck.at = { X = here + 1000, Y = 0 }
 steps(12); assert(moved == 0, "must not move a bot the player can see")

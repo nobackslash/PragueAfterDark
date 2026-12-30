@@ -26,7 +26,7 @@ Os servidores oficiais fecharam em 28/04/2026. A ideia é um servidor local que 
 | Cosméticos | O servidor libera todos os 2.031 (roupas, cabelos, tatuagens, emotes, cartões) e o jogo aceita; o visual fica salvo, volta ao reabrir o jogo e aparece na partida (no guarda-roupa, clique duas vezes na peça para equipar). As peças são limitadas por clã e tipo de corpo, como no original |
 | Temporada, passe de batalha e loja | A fazer |
 | Conquistas da Steam | Em investigação |
-| Praga com bots | Abre numa rua aleatória com 5 bots que lutam; ainda sem civis nem soldados |
+| Praga com bots | Abre numa rua aleatória com 20 bots de níveis variados que lutam; ainda sem civis nem soldados |
 | Regras de battle royale | Em investigação |
 
 O plano e as descobertas estão em [docs/PLAN.md](docs/PLAN.md) (em inglês).
@@ -89,10 +89,10 @@ Se o jogo pedir uma conta, não use uma senha de verdade: nada confere a senha.
 |---|---|
 | F1 | Abre a arena; 5 bots devem aparecer após alguns segundos |
 | F2 | Adiciona mais 5 bots |
-| F3 | Abre Praga numa rua aleatória; 5 bots aparecem após alguns segundos. No hub, o F3 é o menu de amigos do jogo: use o Q lá |
+| F3 | Abre Praga numa rua aleatória; 20 bots chegam no primeiro meio minuto. No hub, o F3 é o menu de amigos do jogo: use o Q lá |
 | F4 | Abre o hub |
 | F5 | Inicia o tutorial |
-| F6 | Muda o nível dos bots: fácil, médio ou o nível original do jogo (padrão). Nada aparece na tela, e volta ao original ao fechar o jogo |
+| F6 | Muda o nível dos bots: misto (padrão: cada bot sorteia um nível), fácil, médio ou o nível original do jogo. Nada aparece na tela, e volta ao misto ao fechar o jogo |
 
 ### Testes
 

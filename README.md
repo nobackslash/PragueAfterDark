@@ -26,7 +26,7 @@ The official servers shut down on April 28, 2026. The idea is a local server tha
 | Cosmetics | The server gives all 2,031 of them (outfits, hair, tattoos, emotes, cards) and the game accepts them; your looks are saved, come back after a restart and show in the match (in the wardrobe, click a piece twice to equip it). Pieces are limited by clan and body type, as in the original |
 | Season, battle pass and shop | To do |
 | Steam achievements | Under investigation |
-| Prague with bots | Opens on a random street with 5 bots that fight; no civilians or soldiers yet |
+| Prague with bots | Opens on a random street with 20 bots of mixed skill that fight; no civilians or soldiers yet |
 | Battle royale rules | Under investigation |
 
 The plan and the findings are in [docs/PLAN.md](docs/PLAN.md).
@@ -89,10 +89,10 @@ If the game asks for an account, do not use a real password: nothing checks it.
 |---|---|
 | F1 | Opens the arena; 5 bots should appear after a few seconds |
 | F2 | Adds 5 more bots |
-| F3 | Opens Prague on a random street; 5 bots appear after a few seconds. In the hub, F3 is the game's friends menu: use Q there |
+| F3 | Opens Prague on a random street; 20 bots arrive over the first half minute. In the hub, F3 is the game's friends menu: use Q there |
 | F4 | Opens the hub |
 | F5 | Starts the tutorial |
-| F6 | Changes how well the bots fight: easy, medium or the game's original level (default). Nothing shows on screen, and it goes back to the original level when the game closes |
+| F6 | Changes how well the bots fight: mixed (default: each bot draws a level), easy, medium or the game's original level. Nothing shows on screen, and it goes back to mixed when the game closes |
 
 ### Tests
 

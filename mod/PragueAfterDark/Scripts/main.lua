@@ -11,8 +11,10 @@ local INTERVAL_MS = 2000
 local MOVIE_MS = 250      -- how often to look for the opening movie
 local SPAWN_WAIT = 6     -- seconds in the arena before adding bots
 local CITY_WAIT = 8      -- seconds for the streets around the player to load in Prague
-local BOTS = 5
-local MAX_PLAYERS = 32  -- the game allows 8 local players, and bots count
+local BOTS = 5           -- how many each press of F2 and the arena add
+local CITY_BOTS = 20     -- how many a match in Prague has
+local BATCH = 2          -- bots created per step, so the game does not freeze
+local MAX_PLAYERS = 64   -- the game allows 8 local players, and bots count
 local GAS_SIZE = 1000000 -- circumference of the safe area, in centimeters
 local STUCK_WAIT = 14    -- seconds a bot may stay in one place in the city
 local FAR = 4000         -- bots closer to the player than this are never moved, in centimeters
@@ -20,7 +22,13 @@ local DISTANCE = 1500    -- from the player to the new bots, in centimeters
 local TRAVEL_FILE = (os.getenv("TEMP") or ".") .. "\\PragueAfterDark-travel.txt"
 -- Exists once the training video was shown; it stays next to the game's own saved files.
 local VIDEO_FILE = (os.getenv("LOCALAPPDATA") or ".") .. "\\Tiger\\Saved\\PragueAfterDark-video-seen.txt"
-local DIFFICULTIES = { 0.3, 0.6, 1 }  -- the game goes from 0 (the tutorial's bots) to 1
+-- The game goes from 0 (the tutorial's bots) to 1. Each bot draws one of the numbers of the level.
+local DIFFICULTIES = {
+    { name = "mixed", 0.3, 0.3, 0.6, 0.6, 0.6, 1, 1 },
+    { name = "easy", 0.3 },
+    { name = "medium", 0.6 },
+    { name = "hard", 1 },
+}
 local TUTORIAL_MODE = "/Game/GameBlueprints/Tutorial/TBP_TutorialGameMode.Default__TBP_TutorialGameMode_C"
 local GAME_MODE, GAME_MODE_INDEX = "br_solo", 0  -- the one the server offers
 local HUB_MODE = "/Game/GameBlueprints/Elysium/TBP_ElysiumGameMode.Default__TBP_ElysiumGameMode_C"
@@ -38,7 +46,7 @@ local lastMap = nil
 local since = 0          -- when the current map was first seen
 local botsAdded = false
 local firstBot = nil     -- position of our first bot among the local players
-local placed = 0         -- position of the last bot already put near the player
+local placed = {}        -- bots already put near the player
 local awake = {}         -- bots whose behavior was logged
 local still = {}         -- where and since when each bot has stayed in one place
 local armed = {}         -- bots that already got their weapon
@@ -47,7 +55,9 @@ local movieSkipped = false
 local arrivedAt = nil    -- when the player was taken to a street in Prague
 local ownGas = false     -- this map already has our red gas
 local released = false   -- the player can move in Prague
-local difficulty = 3  -- the last one is what the game itself uses
+local difficulty = 1       -- position in DIFFICULTIES
+local skills = {}          -- the difficulty each bot drew
+local queued = 0           -- bots still to be created
 local videoPending = false -- the training video was still to be shown
 local login = ""           -- map options that tell the game who is playing; the server gives them
 local searching = false   -- a match was asked for since the player became ready
@@ -78,6 +88,8 @@ local function currentMap()
     local world = UEHelpers.GetWorld()
     return valid(world) and world:GetFullName():lower() or ""
 end
+
+local function any(list) return list[math.random(#list)] end
 
 -- Bots are local players too, so the person playing is always the first one.
 local function human()
@@ -335,8 +347,6 @@ local function dressPlayer()
     log("looks put on the player")
 end
 
-local function any(list) return list[math.random(#list)] end
-
 -- The tutorial mode gives every bot the same looks. Each one gets a clan, a body and pieces that
 -- fit both. The numbers stay valid as they are: the game reads their 64 bits without a sign.
 local function dressBot(i, bot)
@@ -372,7 +382,7 @@ end
 
 -- Server_SpawnBots is locked in the released game (its check always refuses), but the
 -- tutorial game mode, which the arena uses, can still create one bot at a time.
-local function addBots()
+local function addBots(count)
     local player, mode = human(), UEHelpers.GetGameModeBase()
     if not (player and valid(player.Pawn) and valid(mode)) then
         log("not ready to add bots")
@@ -386,12 +396,26 @@ local function addBots()
     local viewport = players[1].ViewportClient
     if valid(viewport) then viewport.MaxSplitscreenPlayers = MAX_PLAYERS end
     guarded(addGas)
-    local before = #players
-    firstBot = firstBot or before + 1
-    mode.BotDifficulty = DIFFICULTIES[difficulty]
-    for _ = 1, BOTS do mode:SpawnTutorialBot() end
-    log("local players: " .. before .. " -> " .. #UEHelpers.GetGameInstance().LocalPlayers)
+    firstBot = firstBot or #players + 1
+    queued = queued + count
     return true
+end
+
+local function spawnBots()
+    if queued == 0 then return end
+    local mode, players = UEHelpers.GetGameModeBase(), UEHelpers.GetGameInstance().LocalPlayers
+    for _ = 1, math.min(BATCH, queued) do
+        local i = #players + 1
+        skills[i] = any(DIFFICULTIES[difficulty])
+        mode.BotDifficulty = skills[i]
+        mode:SpawnTutorialBot()
+        queued = queued - 1
+        if #players < i then
+            queued = 0
+            log("the game refused another bot")
+        end
+    end
+    if queued == 0 then log("bots in the match: " .. #players - firstBot + 1) end
 end
 
 -- In the arena bots stand in a circle around the player; in the city, where that could be
@@ -436,9 +460,9 @@ local function guideBots()
     for i = firstBot, #game.LocalPlayers do
         local bot = game.LocalPlayers[i].PlayerController
         if valid(bot) and valid(bot.Pawn) then
-            if i > placed then
+            if not placed[i] then
                 bot.Pawn:K2_TeleportTo(botSpot(i, player.Pawn:K2_GetActorLocation()), { Pitch = 0, Yaw = 0, Roll = 0 })
-                placed = i
+                placed[i] = true
             end
             guarded(unstick, i, bot, player.Pawn:K2_GetActorLocation())
             if not armed[i] then
@@ -457,11 +481,12 @@ local function guideBots()
             end
             local mind = bot.LocalAIController
             if valid(mind) and valid(mind.BehaviorTree) then
-                mind.BotDifficulty = DIFFICULTIES[difficulty]
+                skills[i] = skills[i] or any(DIFFICULTIES[difficulty])
+                mind.BotDifficulty = skills[i]
                 local running = mind:RunBehaviorTree(mind.BehaviorTree)
                 if not awake[i] then
                     awake[i] = true
-                    log("bot " .. i .. " behavior: " .. mind.BehaviorTree:GetFullName() .. " " .. tostring(running))
+                    log("bot " .. i .. " behavior: " .. mind.BehaviorTree:GetFullName() .. " " .. tostring(running) .. ", difficulty " .. skills[i])
                 end
             end
         end
@@ -470,7 +495,8 @@ end
 
 local function changeDifficulty()
     difficulty = difficulty % #DIFFICULTIES + 1
-    log("bot difficulty: " .. DIFFICULTIES[difficulty])  -- guideBots passes it on
+    skills = {}  -- guideBots draws again
+    log("bot difficulty: " .. DIFFICULTIES[difficulty].name)
 end
 
 local function startTutorial()
@@ -497,7 +523,8 @@ local function step()
     local map = currentMap()
     if map ~= lastMap then
         lastMap, since, botsAdded = map, os.time(), false
-        firstBot, placed, awake, armed, still = nil, 0, {}, {}, {}
+        firstBot, placed, awake, armed, still = nil, {}, {}, {}, {}
+        skills, queued = {}, 0
         arrivedAt, released, ownGas, searching, hubDressed = nil, false, false, false, false
         log("map: " .. map)
     end
@@ -505,7 +532,7 @@ local function step()
     local inArena = os.time() - since >= SPAWN_WAIT and map:find("gym_botarena", 1, true)
     if not botsAdded and (inArena or released) then
         botsAdded = true  -- even if it fails halfway, so bots do not pile up
-        botsAdded = addBots()
+        botsAdded = addBots(inArena and BOTS or CITY_BOTS)
         if botsAdded then
             guarded(armPlayer)
             guarded(dressPlayer)
@@ -516,6 +543,7 @@ local function step()
     guarded(fixPauseMenu)
     guarded(hideObjectives)
     guarded(runHub)
+    guarded(spawnBots)
     guideBots()
 end
 
@@ -544,7 +572,7 @@ local function bind(key, callback, ...)
 end
 
 bind(Key.F1, openMap, "arena")
-bind(Key.F2, addBots)
+bind(Key.F2, addBots, BOTS)
 bind(Key.F3, function()
     if not hubState() then openMap("prague") end  -- in the hub, F3 is the game's friends menu
 end)
