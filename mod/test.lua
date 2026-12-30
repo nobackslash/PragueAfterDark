@@ -36,7 +36,9 @@ local objectives = obj {
     GetVisibility = function(self) return self.visibility or 0 end,
     SetVisibility = function(self, v) self.visibility = v; hidden = hidden + 1 end,
 }
+local listening = true
 local mode = obj {
+    OnTutorialStart = { Clear = function() listening = false end },
     ObjectiveTracker = objectives,
     IsA = function() return tutorialMode end,
     SpawnTutorialBot = function()
@@ -77,7 +79,7 @@ local movies = {
     obj {
         IsInViewport = function() return true end,
         AnimaticPlayer = obj { IsPlaying = function() return playing end },
-        CancelPlayback = function() skipped = skipped + 1; playing = false end,
+        CancelPlayback = function() assert(not listening, "must silence the tutorial before the movie ends"); skipped = skipped + 1; playing = false end,
     },
 }
 FindAllOf = function(class) assert(class == "TBP_UI_MoviePlayer_C"); return movies end
@@ -107,7 +109,7 @@ game.LocalPlayers[2] = obj { PlayerController = obj { Pawn = obj(), LocalAIContr
 steps(3); assert(not minds[1].running and moved == 0, "must leave the tutorial's own bots alone")
 game.LocalPlayers[2] = nil; minds = {}
 playing = true; steps(2); assert(skipped == 0, "must not skip a movie on another map")
-assert(hidden == 0, "must keep the objectives of the real tutorial")
+assert(hidden == 0, "must keep the objectives of the real tutorial"); assert(listening, "must keep the missions of the real tutorial")
 map = "World /Game/Maps/BenchmarkLevels/Gym_BotArena.Gym_BotArena"; playing = false; steps(1); assert(skipped == 0, "must wait for the movie to start")
 playing = true; steps(4); assert(skipped == 1, "must skip the opening movie once"); assert(hidden == 1 and objectives.visibility == 1, "must hide the empty objectives once"); assert(bots == 0, "must wait for the pawn")
 playing = true; steps(1); assert(skipped == 1, "must leave later movies alone")

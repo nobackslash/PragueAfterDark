@@ -46,6 +46,11 @@ if not registered then log("error: " .. tostring(problem)) end
 
 local function valid(object) return object ~= nil and object:IsValid() end
 
+local function guarded(callback, ...)
+    local ok, err = pcall(callback, ...)
+    if not ok then log("error: " .. tostring(err)) end
+end
+
 local function currentMap()
     local world = UEHelpers.GetWorld()
     return valid(world) and world:GetFullName():lower() or ""
@@ -95,6 +100,15 @@ local function hideObjectives()
     end
 end
 
+-- The tutorial takes place inside Prague: its missions wait there for the tutorial mode to
+-- announce the start, right after the opening movie. With nobody listening, the city stays free.
+local function silenceTutorial()
+    local mode = UEHelpers.GetGameModeBase()
+    if not (valid(mode) and mode:IsA(StaticFindObject("/Script/Tiger.TigerTutorialGameMode"))) then return end
+    mode.OnTutorialStart:Clear()
+    log("tutorial missions silenced")
+end
+
 -- The tutorial mode plays its opening movie on every map. This ends it the way the game's
 -- own skip key does, so the mode goes on normally. The real tutorial keeps its movie.
 local function skipMovie()
@@ -102,6 +116,7 @@ local function skipMovie()
     for _, movie in ipairs(FindAllOf("TBP_UI_MoviePlayer_C") or {}) do
         if valid(movie) and movie:IsInViewport() and movie.AnimaticPlayer:IsPlaying() then
             movieSkipped = true
+            guarded(silenceTutorial)
             movie:CancelPlayback()
             log("opening movie skipped")
             return
@@ -136,11 +151,6 @@ local function arm(i, bot)
     bot.Pawn.InventoryComponent:AddToInventory(weapon, spawned, combat:GetDefaultRangedStartingAmmo(), nil, false)
     bot:EquipWeaponForSlot(slot, true, true)
     log("bot " .. i .. " armed: " .. tostring(bot:HasRangedWeaponCurrentlyEquipped()))
-end
-
-local function guarded(callback, ...)
-    local ok, err = pcall(callback, ...)
-    if not ok then log("error: " .. tostring(err)) end
 end
 
 -- Server_SpawnBots is locked in the released game (its check always refuses), but the
