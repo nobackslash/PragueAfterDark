@@ -21,7 +21,7 @@ from pathlib import Path
 import push
 import qos
 from profiles import Profiles
-from responses import character_update, PLAYER, QOS_PORT, respond
+from responses import character_update, last_character, PLAYER, QOS_PORT, respond, TOKEN
 
 FOLDER = Path(__file__).resolve().parent
 MAX_LOG = 20 * 1024 * 1024
@@ -152,7 +152,11 @@ class Server(ThreadingHTTPServer):
             return
         # The game calls the hub a "party session"; anything else is a match.
         kind = next((v for k, v in request.items() if k.lower() == "sessiontype"), "")
-        self.travel_file.write_text("hub" if kind == "partysession" else "prague", encoding="ascii")
+        name = "hub" if kind == "partysession" else "prague"
+        # With these options the game loads and saves this character; without them, it plays
+        # with a temporary one, always in the starter look.
+        character = last_character(self.profiles.get(PLAYER))
+        self.travel_file.write_text(f"{name}?Ticket={TOKEN}?CharId={character}", encoding="ascii")
 
 
 def main():

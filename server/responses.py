@@ -45,6 +45,12 @@ def character(number, profile):
     return {"CharacterId": number, "Data": saved["data"] or json.dumps(data), "LastUsedAt": saved["last_used"]}
 
 
+def last_character(profile):
+    """Number of the character used last; the first one in a new account."""
+    used = {number: c["last_used"] for number, c in profile["characters"].items() if c["last_used"]}
+    return max(used, key=used.get, default=1)
+
+
 def _field(data, name):
     """The game writes "characterData" where its own structures say "CharacterData"."""
     if isinstance(data, dict):

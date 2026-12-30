@@ -167,7 +167,10 @@ class ServerTest(unittest.TestCase):
         place = "/session/sessions/placements"
         for kind, expected in (("partysession", "hub"), ("gamesession", "prague")):
             self.assertTrue(self.request(place, {"sESSIONTYPE": kind, "matchRequestId": 1})[1]["Ok"])
-            self.assertEqual(self.travel.read_text(), expected)
+            self.assertEqual(self.travel.read_text(), expected + "?Ticket=local-token?CharId=1")
+        self.request("/playerdata/player/characters/3/lastUse", {})
+        self.request(place, {"sessionType": "partysession"})
+        self.assertEqual(self.travel.read_text(), "hub?Ticket=local-token?CharId=3")
         self.request(place + "/cancel", {"matchRequestId": 1})
         self.assertFalse(self.travel.exists())
 

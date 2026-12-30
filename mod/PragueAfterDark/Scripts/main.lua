@@ -1,7 +1,7 @@
 -- PragueAfterDark: shortcuts to places in the offline game (runs on UE4SS).
 --   F1 bot arena   F2 add bots   F3 Prague   F4 hub   F5 tutorial   F6 bot difficulty
 -- The game logs in to the local server by itself. When it asks for a place to play,
--- the server leaves the map's name in TRAVEL_FILE and this mod opens it.
+-- the server leaves the map's name and the player's login in TRAVEL_FILE and this mod opens it.
 -- Game functions are only called on the game thread, once per timer step.
 
 local UEHelpers = require("UEHelpers")
@@ -47,7 +47,7 @@ local ownGas = false     -- this map already has our red gas
 local released = false   -- the player can move in Prague
 local difficulty = 3  -- the last one is what the game itself uses
 local videoPending = false -- the training video was still to be shown
-local dressing = false     -- the customization screen is open or was not saved yet
+local login = ""           -- map options that tell the game who is playing; the server gives them
 local searching = false   -- a match was asked for since the player became ready
 local hubIncomplete = false -- the hub was opened before its own parts were loaded
 
@@ -116,31 +116,11 @@ local function hubState()
     if valid(state) and state:IsA(StaticFindObject("/Script/Tiger.TigerElysiumPlayerState")) then return state end
 end
 
--- The game only sends the character's looks and card to the server when asked to.
-local function saveLooks(state)
-    dressing = false
-    state:Server_PersistCharacterChanges()
-    state:Server_PersistPlayerCardChanges()
-    log("looks sent to the server")
-end
-
--- Saves once the player closes the customization screen.
-local function watchWardrobe(state)
-    for _, screen in ipairs(FindAllOf("TBP_UI_Wardrobe_C") or {}) do
-        if valid(screen) and screen:IsVisible() then
-            dressing = true
-            return
-        end
-    end
-    if dressing then saveLooks(state) end
-end
-
 -- When the hub closes, the game announces that the player is no longer ready, and the menu
 -- answers by asking for keys that no longer exist, which closes the game. Nobody may listen.
 local function leaveHub()
     local state = hubState()
     if not state then return end
-    if dressing then guarded(saveLooks, state) end
     state.OnGroupReadyStateChanged:Clear()
 end
 
@@ -155,7 +135,7 @@ local function openMap(name)
     removeBots()
     guarded(chooseParts, name)
     guarded(leaveHub)
-    system:ExecuteConsoleCommand(world, "open " .. MAPS[name], player)
+    system:ExecuteConsoleCommand(world, "open " .. MAPS[name] .. login, player)
     ownMap, movieSkipped = MAPS[name]:lower():match("^[^?]+"), false
     return true
 end
@@ -207,7 +187,6 @@ local function runHub()
     local state = hubState()
     if not state then return end
     trainingVideo(state)
-    guarded(watchWardrobe, state)
     local ready = state.bIsReadyForMatchmaking
     if ready and not searching then
         log("looking for a match")
@@ -317,6 +296,15 @@ end
 local function armPlayer()
     local player = human()
     if player and valid(player.Pawn) then log("starting weapon given to the player: " .. tostring(giveWeapon(player.Pawn, true))) end
+end
+
+-- The body appears before the character's looks arrive from the server. In a network game,
+-- their arrival dresses it; here nothing does, so the game's own function is called.
+local function dressPlayer()
+    local player = human()
+    if not (player and valid(player.Pawn) and valid(player.PlayerState)) then return end
+    player.PlayerState:OnRep_CharacterAppearance()
+    log("looks put on the player")
 end
 
 -- Bots also draw it: unarmed bots only run away.
@@ -442,8 +430,9 @@ end
 local function travel()
     local file = io.open(TRAVEL_FILE, "r")
     if not file then return end
-    local name = file:read("l")
+    local name, options = (file:read("l") or ""):match("^(%l+)([%w?=-]*)$")
     file:close()
+    if MAPS[name] and options ~= "" then login = options end
     if not MAPS[name] or openMap(name) then os.remove(TRAVEL_FILE) end
 end
 
@@ -452,7 +441,7 @@ local function step()
     if map ~= lastMap then
         lastMap, since, botsAdded = map, os.time(), false
         firstBot, placed, awake, armed, still = nil, 0, {}, {}, {}
-        arrivedAt, released, ownGas, searching, dressing = nil, false, false, false, false
+        arrivedAt, released, ownGas, searching = nil, false, false, false
         log("map: " .. map)
     end
     guarded(enterCity)
@@ -460,7 +449,10 @@ local function step()
     if not botsAdded and (inArena or released) then
         botsAdded = true  -- even if it fails halfway, so bots do not pile up
         botsAdded = addBots()
-        if botsAdded then guarded(armPlayer) end
+        if botsAdded then
+            guarded(armPlayer)
+            guarded(dressPlayer)
+        end
     end
     if hubIncomplete and onOwnMap() then openMap("hub") end
     travel()
@@ -482,6 +474,15 @@ local function every(interval, callback)
         return false  -- keep running
     end)
 end
+
+-- The hub may also close on its own, as when the player closes the game's window.
+RegisterEndPlayPreHook(function(actor)
+    if not (lastMap and lastMap:find("ml_elysium", 1, true)) then return end
+    guarded(function()
+        local ending = actor:get()
+        if valid(ending) and ending:IsA(StaticFindObject("/Script/Engine.PlayerController")) then leaveHub() end
+    end)
+end)
 
 every(INTERVAL_MS, step)
 every(MOVIE_MS, skipMovie)

@@ -93,12 +93,9 @@ game.FindMatch = function(_, id, index) searches[#searches + 1] = id .. index en
 for i, x in ipairs({ 9000, 1000, 5000 }) do
     starts[i] = obj { K2_GetActorLocation = function() return { X = x, Y = 0, Z = 50 } end }
 end
-local dressing, saves, cards = false, 0, 0
-local wardrobe = obj { IsVisible = function() return dressing end }
 FindAllOf = function(class)
     if class == "TBP_PlayerStart_C" then return starts end
     if class == "TBP_UI_GameStateTimer_C" then return { counter } end
-    if class == "TBP_UI_Wardrobe_C" then return { wardrobe } end
     assert(class == "TBP_UI_MoviePlayer_C"); return movies
 end
 local function class(n) return obj { GetFullName = function() return n end } end
@@ -117,6 +114,8 @@ local function interface()
     assert(now ~= other, "each part needs an owner")
     return now == "match" and now or "hub"
 end
+local endPlay
+RegisterEndPlayPreHook = function(f) endPlay = f end
 RegisterKeyBind = function(k, f) keys[k] = f end
 Key = { F1 = 1, F2 = 2, F3 = 3, F4 = 4, F5 = 5, F6 = 6 }
 local travel = nil  -- contents of the request file
@@ -144,21 +143,20 @@ game.LocalPlayers[1] = obj { PlayerController = controller, ViewportClient = vie
 press(4); assert(commands[1] == "open /Game/Maps/Elysium/ML_Elysium?game=Tutorial"); steps(3); assert(#commands == 1, "must wait for the hub")
 map, loaded = "World /Game/Maps/Elysium/ML_Elysium.ML_Elysium", true
 steps(3); assert(#commands == 2 and commands[2] == commands[1], "must open the hub again, once, with its own interface")
-local cleared = 0
-controller.PlayerState = obj { Server_PersistCharacterChanges = function() saves = saves + 1 end, Server_PersistPlayerCardChanges = function() cards = cards + 1 end, OnGroupReadyStateChanged = { Clear = function() cleared = cleared + 1 end }, IsA = function() return map:find("ML_Elysium") ~= nil end, bIsReadyForMatchmaking = false, TrainingVideoGrimoireEntry = obj() }
+local cleared, dressed = 0, 0
+controller.PlayerState = obj { OnRep_CharacterAppearance = function() dressed = dressed + 1 end, OnGroupReadyStateChanged = { Clear = function() cleared = cleared + 1 end }, IsA = function() return map:find("ML_Elysium") ~= nil end, bIsReadyForMatchmaking = false, TrainingVideoGrimoireEntry = obj() }
 steps(2); assert(controller.PlayerState.TrainingVideoGrimoireEntry and not videoSeen, "must show the video the first time")
 controller.PlayerState.TrainingVideoGrimoireEntry = nil; steps(1); assert(videoSeen, "must remember the video")
 controller.PlayerState.TrainingVideoGrimoireEntry = obj(); steps(1); assert(not controller.PlayerState.TrainingVideoGrimoireEntry, "must not repeat the video")
 assert(counter.visible == 1 and #searches == 0, "must hide the counter of matches and wait")
 controller.PlayerState.bIsReadyForMatchmaking = true; steps(3); assert(#searches == 1 and searches[1] == "br_solo0", "must look for a match once")
 controller.PlayerState.bIsReadyForMatchmaking = false; steps(1); controller.PlayerState.bIsReadyForMatchmaking = true; steps(1); assert(#searches == 2)
-assert(saves == 0); dressing = true; steps(2); assert(saves == 0, "must wait for the player to finish")
-dressing = false; steps(3); assert(saves == 1 and cards == 1, "must save the looks once")
-dressing = true; steps(1)
 counter.visible = 0
 assert(interface() == "hub"); local before = #commands
 press(3); assert(cleared == 0 and #commands == before, "F3 belongs to the friends menu in the hub")
-press(5); assert(cleared == 1 and saves == 2, "must save the looks and silence the hub before leaving"); dressing = false; assert(tutorials == 1 and interface() == "match")
+endPlay({ get = function() return obj { IsA = function() return false end } end }); assert(cleared == 0, "other actors do not close the hub")
+endPlay({ get = function() return obj { IsA = function() return true end } end }); assert(cleared == 1, "must silence the hub when the window closes")
+press(5); assert(cleared == 2, "must silence the hub before leaving"); assert(tutorials == 1 and interface() == "match")
 map, commands, hidden, listening, skipped = "World /Game/ML_Boot", {}, 0, true, 0; objectives.visibility = 0; steps(1)
 press(4); assert(commands[1] == "open /Game/Maps/Elysium/ML_Elysium?game=Tutorial"); assert(interface() == "hub", "the hub needs its own interface")
 press(1); assert(interface() == "match", "other maps need the original interface"); assert(commands[2] == "open /Game/Maps/BenchmarkLevels/Gym_BotArena?game=Tutorial")
@@ -186,6 +184,7 @@ press(6); steps(1); assert(minds[1].BotDifficulty == 0.3); press(6); steps(1); a
 assert(counter.visible == 0 and #searches == 2, "must leave matches alone")
 assert(weapons == 5 and equipped == 5, "must arm each bot once")
 assert(gifts == 1, "must give the player the starting weapon once"); gun = true
+assert(dressed == 1, "must put the looks on the player once")
 for i = 2, 6 do
     local feedback = game.LocalPlayers[i].PlayerController.DamageFeedbackComponent
     -- none at all closes the game, and so does one without a world
@@ -224,6 +223,8 @@ map = "World /Game/ML_Boot"; steps(1); game.LocalPlayers = {}; travel = "hub"; s
 assert(travel and #commands == 3, "must keep the request until the player exists")
 game.LocalPlayers[1] = obj { PlayerController = controller }; steps(3)
 assert(not travel and #commands == 4 and commands[4] == "open /Game/Maps/Elysium/ML_Elysium?game=Tutorial", "must travel once")
+travel = "prague?Ticket=a-b?CharId=3"; steps(3); assert(commands[5] == "open /Game/Generated/WorldStreaming/ML_Prague_Streamed?game=Tutorial?Ticket=a-b?CharId=3", "must say who is playing")
+travel = "hub?Ticket=a;quit"; steps(1); assert(not travel and #commands == 5, "must refuse strange options"); table.remove(commands)
 travel = "quit"; steps(1); assert(not travel and #commands == 4, "must ignore unknown maps")
 for _, l in ipairs(logs) do assert(not l:find("error"), l) end
 io.write("mod: ok\n")
