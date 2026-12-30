@@ -69,7 +69,7 @@ To move your progress to another computer, stop the server and copy that same fi
 |---|---|
 | `python pad.py status` | Shows what was found; changes nothing |
 | `python pad.py install` | Downloads UE4SS 4.0.0 from its official repository, then adds it, the mod and the local addresses |
-| `python pad.py play` | Starts the server and opens the game directly, without anti-cheat |
+| `python pad.py play` | Starts the server and opens the game directly, without anti-cheat. Double-clicking `play.bat` does the same |
 | `python pad.py uninstall` | Undoes everything `install` did and keeps your progress |
 
 ### Tests

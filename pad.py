@@ -201,6 +201,10 @@ def install(game, config):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
         config.mkdir(parents=True, exist_ok=True)
+        if "\\LocalCache\\" in str(config.resolve()) and "\\LocalCache\\" not in str(config):
+            # Store apps get a private copy of AppData that the game cannot see.
+            shutil.rmtree(config.resolve())
+            raise OSError("Windows redirected the settings folder. Run this from a normal terminal")
         for file, sections in SETTINGS.items():
             path = config / file
             existed = path.exists()
