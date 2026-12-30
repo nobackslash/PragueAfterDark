@@ -14,7 +14,7 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - [x] Read the `.pak` files (names and configuration)
 - [x] Installer that backs up what it changes and can undo it
 - [x] First test with the game: tutorial, hub and arena load
-- [ ] Bots in the arena
+- [x] Bots in the arena
 - [x] Let the game finish its own login
 - [ ] Open the hub and matches when the game asks for them (matchmaking button)
 - [ ] Check whether achievements unlock on their own
@@ -31,8 +31,8 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - The arena opens empty: bots are extra local players and must be created by a separate call. `Server_SpawnBots` cannot be used: in the released executable its validation always refuses. `SpawnTutorialBot`, on the tutorial game mode the arena already uses, reaches the same code without that check. The mod now calls it, moves the bots near the player and removes them before changing maps. This works in the game: 5 bots appear.
 - The bots stood still. In the game's memory, bots of the tutorial mode run the behavior `B_Tutorial_AIPlayer_Dumb`, while their AI controller keeps the match behavior, `B_AIPlayer`, in `BehaviorTree`. The mod now starts that one with `RunBehaviorTree`; confirmed in the game's memory, but the bots still did not move.
 - Two more things held the bots, both seen in the game's memory. They were unarmed, so their state was `Fleeing`. And the task that picks where to walk always fails when the game state has no `HolyIncense` (the red gas), which the arena lacks. The mod now creates a hidden gas with no waves and gives each bot the game's default pistol through `AddToInventory`, as the game does when a player is born (not tested in the game yet).
-- With the gas and the pistol the bots still stood still. The radius in which they search for a place is the smaller of 2000 cm and the gas circumference divided by 2 pi, and that circumference is -1 until the first wave, so the radius was -0.16 cm. The value is not a named property (it is at 0x230 of `TigerHolyIncenseWaveComponent`); the mod reaches it with `RegisterCustomProperty` and sets it once (not tested in the game yet).
-- The movie on every map change is the tutorial mode's opening: `TBP_TutorialGameMode` creates `TBP_UI_MoviePlayer` with `V_TUTORIAL_INTRO_01`. The mod calls its `CancelPlayback`, which closes the movie and tells the mode it ended, as the skip key does. The real tutorial (F5) keeps it (not tested in the game yet).
+- With the gas and the pistol the bots still stood still. The radius in which they search for a place is the smaller of 2000 cm and the gas circumference divided by 2 pi, and that circumference is -1 until the first wave, so the radius was -0.16 cm. The value is not a named property (it is at 0x230 of `TigerHolyIncenseWaveComponent`); the mod reaches it with `RegisterCustomProperty` and sets it once. Confirmed in the game: the bots walk, run and shoot at each other and at the player.
+- The movie on every map change is the tutorial mode's opening: `TBP_TutorialGameMode` creates `TBP_UI_MoviePlayer` with `V_TUTORIAL_INTRO_01`. The mod calls its `CancelPlayback`, which closes the movie and tells the mode it ended, as the skip key does. The real tutorial (F5) keeps it. The mod log shows the movie skipped in the hub and in the arena.
 - The empty survival guide beside the screen is most likely the tutorial mode's list of objectives (`ObjectiveTracker`), created on every map. The mod hides it on the maps it opens and leaves it in the real tutorial (not tested in the game yet).
 - Prague (F3) closed the game with the same "Couldn't spawn player" as the hub. With `?game=Tutorial` it opens, and the game starts its own tutorial there.
 - The game also has the options `EnableBotsAsClients=N`, `BotsIgnorePlayer=` and `OnlyBotsAliveEndsMatch=`, read by its battle royale game mode.

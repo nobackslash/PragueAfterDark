@@ -8,7 +8,7 @@ Projeto de fã para jogar **Vampire: The Masquerade - Bloodhunt** offline, com p
 
 Os servidores oficiais fecharam em 28/04/2026. A ideia é um servidor local que assuma o papel deles.
 
-> **Em desenvolvimento.** O jogo abre offline, e o tutorial, o hub e a arena carregam. Bots, XP e gravação ainda não funcionam no jogo.
+> **Em desenvolvimento.** O jogo abre offline, e o tutorial, o hub e a arena carregam, e a arena tem bots que lutam. XP e gravação ainda não funcionam no jogo.
 
 ## Situação
 
@@ -18,7 +18,7 @@ Os servidores oficiais fecharam em 28/04/2026. A ideia é um servidor local que 
 | Curva de XP | Aproximação baseada em relatos de jogadores |
 | Respostas ao jogo (login, configurações, personagens) | Testado em parte: o jogo aceita as primeiras |
 | Mod que leva ao tutorial, ao hub e à arena | Funciona no jogo |
-| Bots na arena | Aparecem; movimento e combate sem teste no jogo |
+| Bots na arena | Funcionam: andam, correm e atiram entre si e em você |
 | Botão de matchmaking | A fazer |
 | Instalador (UE4SS e configuração do jogo) | Funciona; desfazer testado só numa instalação sem jogar |
 | Aviso de fim de partida (mod) | A fazer |
