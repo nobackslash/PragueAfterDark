@@ -99,9 +99,12 @@ class ServerTest(unittest.TestCase):
     def test_nested_json_can_be_read(self):
         r = self.request("/playerdata/player")[1]
         self.assertEqual((json.loads(r["Data"]), json.loads(r["CardData"])), ({}, {}))
-        found = [json.loads(c["Data"])["ArchetypeType"]
+        found = [json.loads(c["Data"])
                  for c in self.request("/playerdata/player/characters")[1]["Characters"]]
-        self.assertEqual(found, [f"ETigerPowerKitType::{name}" for name in ARCHETYPES])
+        self.assertEqual([c["ArchetypeType"] for c in found],
+                         [f"ETigerPowerKitType::{name}" for name in ARCHETYPES])
+        for c in found:  # the game crashes without it
+            self.assertIsInstance(c["CharacterAppearance"]["PersistentAppearance"], dict)
 
     def test_ticket_is_complete(self):
         r = self.request("/playerdata/tickets", {"devPlayerName": "x"})[1]

@@ -35,8 +35,10 @@ def ok(**fields):
 # ---- Player ----
 
 def character(number):
-    # With the archetype but no appearance, the game fills in the starter look.
-    data = {"ArchetypeType": f"ETigerPowerKitType::{ARCHETYPES[number - 1]}"}
+    # With an empty appearance, the game fills in the archetype's starter look.
+    # PersistentAppearance must be there: the game crashes when it is missing.
+    data = {"ArchetypeType": f"ETigerPowerKitType::{ARCHETYPES[number - 1]}",
+            "CharacterAppearance": {"PersistentAppearance": {}}, "SelectedPerks": []}
     return {"CharacterId": number, "Data": json.dumps(data), "LastUsedAt": 0}
 
 
