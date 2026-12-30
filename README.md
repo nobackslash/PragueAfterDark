@@ -1,96 +1,93 @@
+**English** | [Português](README.pt-BR.md)
+
 # PragueAfterDark
 
-Projeto de fã para jogar **Vampire: The Masquerade - Bloodhunt** offline, com progressão de verdade: começar do zero, ganhar XP, subir de nível e completar as conquistas jogando.
+A fan project to play **Vampire: The Masquerade - Bloodhunt** offline with real progression: start from zero, earn XP, level up and complete the achievements by playing.
 
-Os servidores oficiais fecharam em 28/04/2026. A ideia é um servidor local que assuma o papel deles.
+The official servers shut down on April 28, 2026. The idea is a local server that takes over their role.
 
-> **Em desenvolvimento.** O servidor local passa nos próprios testes, mas ainda não foi testado com o jogo. Ainda não dá para jogar com este projeto.
+> **Work in progress.** The local server passes its own tests but has not been tested with the game yet. You cannot play with this project yet.
 
-## Situação
+## Status
 
-| Parte | Situação |
+| Part | Status |
 |---|---|
-| Conta nova, XP, nível e gravação | Pronto, sem teste no jogo |
-| Curva de XP | Aproximação baseada em relatos de jogadores |
-| Respostas ao jogo (login, configurações, personagens) | Código próprio, sem teste no jogo |
-| Mod que leva ao hub e à arena | Código próprio, testado só em simulação |
-| Instalador (UE4SS e configuração do jogo) | A fazer |
-| Aviso de fim de partida (mod) | A fazer |
-| Itens, personagens e temporada | A fazer |
-| Conquistas da Steam | Em investigação |
-| Praga e battle royale com bots | Em investigação |
+| New account, XP, levels and saving | Done, not tested in the game |
+| XP curve | Approximation based on player reports |
+| Answers to the game (login, configuration, characters) | Done, not tested in the game |
+| Mod that leads to the hub and the bot arena | Done, tested only in a simulation |
+| Installer (UE4SS and game configuration) | To do |
+| End-of-match report (mod) | To do |
+| Items, characters and season | To do |
+| Steam achievements | Under investigation |
+| Prague and battle royale with bots | Under investigation |
 
-O plano e as descobertas estão em [docs/PLANO.md](docs/PLANO.md).
+The plan and the findings are in [docs/PLAN.md](docs/PLAN.md).
 
-## Requisitos
+## Requirements
 
-- Windows 10 ou 11
-- Python 3.9 ou mais novo, sem pacotes extras
-- Bloodhunt instalado pela Steam (só será necessário quando houver integração com o jogo)
+- Windows 10 or 11
+- Python 3.9 or newer, no extra packages
+- Bloodhunt installed through Steam (only needed once the project connects to the game)
 
-## Como usar
+## How to use
 
-Hoje dá para rodar e testar o servidor sozinho.
+For now you can run and test the server on its own.
 
-1. Inicie o servidor. Ele só aceita conexões deste computador:
-
-   ```powershell
-   python servidor/servidor.py
-   ```
-
-2. Em outro terminal, simule uma partida e veja o perfil:
-
-   ```powershell
-   Invoke-RestMethod http://127.0.0.1:8080/local/partida -Method Post -ContentType application/json -Body '{"id":"teste-1","segundos":600,"abates":3}'
-   ```
-   ```powershell
-   Invoke-RestMethod http://127.0.0.1:8080/local/perfil
-   ```
-
-O progresso fica em `servidor/dados/progresso.db`. Para recomeçar do zero, pare o servidor e apague esse arquivo. Apague também depois de simular partidas: não use nível simulado com o jogo e a Steam abertos, porque isso pode liberar conquistas de verdade.
-
-`servidor/dados/requests.log` registra os pedidos do jogo e pode conter dados da conta. Revise antes de compartilhar.
-
-### Testes
-
-```powershell
-python -m unittest discover -s servidor
-```
-
-O teste do mod simula o jogo e precisa do Lua instalado:
-
-```powershell
-lua mod/teste.lua
-```
-
-## Em outro computador
-
-1. Instale o Bloodhunt pela Steam, na sua conta. O jogo não está neste repositório: são mais de 16 GB, e o GitHub recusa arquivos acima de 100 MB.
-2. Instale o Python e o Git e baixe este repositório:
+1. Download this repository:
 
    ```powershell
    git clone https://github.com/nobackslash/PragueAfterDark
    ```
 
-3. Siga "Como usar".
+2. Inside the project folder, start the server. It only accepts connections from this computer:
 
-O progresso **não** vai para o GitHub. Para levá-lo, pare o servidor e copie `servidor/dados/progresso.db` para a mesma pasta no outro computador.
+   ```powershell
+   python server/server.py
+   ```
 
-## Pastas
+3. In another terminal, simulate a match and look at the profile:
 
-| Caminho | O que é |
+   ```powershell
+   Invoke-RestMethod http://127.0.0.1:8080/local/match -Method Post -ContentType application/json -Body '{"id":"test-1","seconds":600,"kills":3}'
+   ```
+   ```powershell
+   Invoke-RestMethod http://127.0.0.1:8080/local/profile
+   ```
+
+Progress is saved in `server/data/progress.db`. To start over, stop the server and delete that file. Delete it after simulating matches too: do not use a simulated level with the game and Steam open, because that could unlock real achievements.
+
+To move your progress to another computer, stop the server and copy that same file.
+
+`server/data/requests.log` records the game's requests and may contain account data. Review it before sharing.
+
+### Tests
+
+```powershell
+python -m unittest discover -s server
+```
+
+The mod test simulates the game and needs Lua installed:
+
+```powershell
+lua mod/test.lua
+```
+
+## Folders
+
+| Path | What it is |
 |---|---|
-| `servidor/` | Servidor local e testes. As regras de XP ficam em `progressao.json` |
-| `mod/` | Mod em Lua, para o [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) |
-| `ferramentas/` | Leitores dos arquivos `.pak` e do esquema de conquistas da Steam (só leitura) |
-| `docs/` | Plano e descobertas |
+| `server/` | Local server and tests. The XP rules are in `progression.json` |
+| `mod/` | Lua mod for [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) |
+| `tools/` | Read-only readers for the `.pak` files and the Steam achievement schema |
+| `docs/` | Plan and findings |
 
-## Créditos
+## Credits
 
-Agradecemos ao **[Bloodhunt Arena Revival](https://github.com/dimaxp4/bloodhunt-arena-revival)**, de [dimaxp4](https://github.com/dimaxp4). Estudar o trabalho dele nos mostrou que dava para abrir o jogo offline e ajudou a entender o que o jogo espera de um servidor. O código deste repositório é próprio.
+Thanks to **[Bloodhunt Arena Revival](https://github.com/dimaxp4/bloodhunt-arena-revival)** by [dimaxp4](https://github.com/dimaxp4). Studying that project showed us the game could be opened offline and helped us understand what it expects from a server. The code in this repository is our own.
 
-## Licença e direitos
+## License and rights
 
-O código deste repositório usa a [licença MIT](LICENSE): pode usar, alterar e redistribuir, mantendo o aviso de autoria.
+The code in this repository is under the [MIT license](LICENSE).
 
-A licença não cobre o jogo. Bloodhunt pertence aos seus donos, e este repositório não inclui arquivos dele. Projeto não oficial, sem vínculo com a Sharkmob, a Paradox Interactive ou os autores do Arena Revival.
+The license does not cover the game. Bloodhunt belongs to its owners, and this repository contains no game files. This is an unofficial project, not affiliated with Sharkmob, Paradox Interactive or the author of Arena Revival.

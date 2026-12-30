@@ -1,7 +1,7 @@
-# Dados e registros locais (podem conter dados da conta)
-servidor/dados/
+# Local data and logs (may contain account data)
+server/data/
 
-# Arquivos do jogo e binários
+# Game files and binaries
 *.pak
 *.exe
 *.dll

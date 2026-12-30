@@ -1,0 +1,8 @@
+{
+  "_note": "APPROXIMATION based on player reports (see docs/PLAN.md). These are not Sharkmob's original values.",
+  "level_base_xp": 145,
+  "level_curve_xp": 1.36,
+  "xp_per_match": 100,
+  "xp_per_minute": 7,
+  "xp_per_kill": 0
+}

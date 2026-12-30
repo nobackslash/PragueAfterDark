@@ -1,13 +1,13 @@
-"""Mostra estatísticas e conquistas do esquema local da Steam (só leitura).
+"""Print the stats and achievements in the local Steam schema (read-only).
 
-Uso: python -I ler_esquema_steam.py <UserGameStatsSchema_APPID.bin>
+Usage: python -I read_steam_schema.py <UserGameStatsSchema_APPID.bin>
 """
 import struct
 import sys
 from pathlib import Path
 
 
-def ler(b, p=0):
+def read(b, p=0):
     out = {}
     while p < len(b):
         t = b[p]; p += 1
@@ -15,7 +15,7 @@ def ler(b, p=0):
             break
         f = b.index(0, p); k = b[p:f].decode("utf-8", "replace"); p = f + 1
         if t == 0:
-            out[k], p = ler(b, p)
+            out[k], p = read(b, p)
         elif t == 1:
             f = b.index(0, p); out[k] = b[p:f].decode("utf-8", "replace"); p = f + 1
         elif t in (2, 3):
@@ -23,15 +23,15 @@ def ler(b, p=0):
         elif t == 7:
             out[k] = struct.unpack_from("<Q", b, p)[0]; p += 8
         else:
-            raise ValueError(f"tipo {t} em {p}")
+            raise ValueError(f"type {t} at {p}")
     return out, p
 
 
-raiz = ler(Path(sys.argv[1]).read_bytes())[0]
-app = next(iter(raiz.values()))
+root = read(Path(sys.argv[1]).read_bytes())[0]
+app = next(iter(root.values()))
 for sid, s in app["stats"].items():
     if "bits" in s:
-        print(f"\n[grupo {sid}]", {k: v for k, v in s.items() if k != "bits"})
+        print(f"\n[group {sid}]", {k: v for k, v in s.items() if k != "bits"})
         for b in s["bits"].values():
             d = b.get("display", {})
             def en(x):

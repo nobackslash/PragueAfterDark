@@ -1,88 +1,88 @@
--- PragueAfterDark: conduz o jogo offline até o hub e as arenas (roda no UE4SS).
---   abertura -> tutorial -> hub (Elysium) -> F1 abre a arena com bots
--- As funções do jogo só são chamadas na thread dele, em cada passo do relógio.
+-- PragueAfterDark: takes the offline game to the hub and the arenas (runs on UE4SS).
+--   boot -> tutorial -> hub (Elysium) -> F1 opens the bot arena
+-- Game functions are only called on the game thread, once per timer step.
 
 local UEHelpers = require("UEHelpers")
 
-local INTERVALO_MS = 2000
-local ESPERA_MINIMA = 15    -- segundos na abertura antes de iniciar o tutorial
-local ESPERA_MAXIMA = 60    -- segue mesmo que o filme ainda apareça como ativo
-local OPCOES = "?game=Tutorial"
-local MAPAS = {
+local INTERVAL_MS = 2000
+local MIN_WAIT = 15    -- seconds at boot before starting the tutorial
+local MAX_WAIT = 60    -- go on even if the movie still looks active
+local OPTIONS = "?game=Tutorial"
+local MAPS = {
     hub = "/Game/Maps/Elysium/ML_Elysium",
     arena = "/Game/Maps/BenchmarkLevels/Gym_BotArena",
 }
 
-local etapa = "abertura"    -- abertura -> tutorial -> livre
-local segundos = 0
-local viuPraga = false
-local ultimoMapa = nil
+local stage = "boot"    -- boot -> tutorial -> free
+local seconds = 0
+local sawPrague = false
+local lastMap = nil
 
-local function log(texto) print("[PragueAfterDark] " .. texto .. "\n") end
+local function log(text) print("[PragueAfterDark] " .. text .. "\n") end
 
-local function valido(objeto) return objeto ~= nil and objeto:IsValid() end
+local function valid(object) return object ~= nil and object:IsValid() end
 
-local function mapaAtual()
-    local mundo = UEHelpers.GetWorld()
-    return valido(mundo) and mundo:GetFullName():lower() or ""
+local function currentMap()
+    local world = UEHelpers.GetWorld()
+    return valid(world) and world:GetFullName():lower() or ""
 end
 
-local function abrir(nome)
-    local mundo, jogador = UEHelpers.GetWorld(), UEHelpers.GetPlayerController()
-    local sistema = UEHelpers.GetKismetSystemLibrary()
-    if not (valido(mundo) and valido(jogador) and valido(sistema)) then
-        log("ainda não dá para abrir: " .. nome)
+local function openMap(name)
+    local world, player = UEHelpers.GetWorld(), UEHelpers.GetPlayerController()
+    local system = UEHelpers.GetKismetSystemLibrary()
+    if not (valid(world) and valid(player) and valid(system)) then
+        log("not ready to open: " .. name)
         return false
     end
-    log("abrindo: " .. nome)
-    sistema:ExecuteConsoleCommand(mundo, "open " .. MAPAS[nome] .. OPCOES, jogador)
+    log("opening: " .. name)
+    system:ExecuteConsoleCommand(world, "open " .. MAPS[name] .. OPTIONS, player)
     return true
 end
 
-local function iniciarTutorial()
-    local jogo = UEHelpers.GetGameInstance()
-    if not valido(jogo) then return false end
-    log("iniciando o tutorial")
-    jogo:LaunchTutorialNative()
+local function startTutorial()
+    local game = UEHelpers.GetGameInstance()
+    if not valid(game) then return false end
+    log("starting the tutorial")
+    game:LaunchTutorialNative()
     return true
 end
 
-local function passo()
-    local mapa = mapaAtual()
-    if mapa ~= ultimoMapa then
-        ultimoMapa = mapa
-        log("mapa: " .. mapa)
+local function step()
+    local map = currentMap()
+    if map ~= lastMap then
+        lastMap = map
+        log("map: " .. map)
     end
-    local naAbertura = mapa:find("ml_boot", 1, true) ~= nil
+    local atBoot = map:find("ml_boot", 1, true) ~= nil
 
-    if etapa == "abertura" and naAbertura then
-        segundos = segundos + INTERVALO_MS / 1000
-        local filme = valido(FindFirstOf("TBP_UI_MoviePlayer_C"))
-        local pronto = segundos >= ESPERA_MINIMA and not filme
-        if (pronto or segundos >= ESPERA_MAXIMA) and iniciarTutorial() then
-            etapa = "tutorial"
+    if stage == "boot" and atBoot then
+        seconds = seconds + INTERVAL_MS / 1000
+        local movie = valid(FindFirstOf("TBP_UI_MoviePlayer_C"))
+        local ready = seconds >= MIN_WAIT and not movie
+        if (ready or seconds >= MAX_WAIT) and startTutorial() then
+            stage = "tutorial"
         end
-    elseif etapa == "tutorial" then
-        viuPraga = viuPraga or mapa:find("ml_prague", 1, true) ~= nil
-        -- O fim do tutorial devolve o jogo à abertura.
-        if viuPraga and naAbertura and abrir("hub") then
-            etapa = "livre"
+    elseif stage == "tutorial" then
+        sawPrague = sawPrague or map:find("ml_prague", 1, true) ~= nil
+        -- Finishing the tutorial sends the game back to boot.
+        if sawPrague and atBoot and openMap("hub") then
+            stage = "free"
         end
     end
 end
 
-local function protegido(funcao, ...)
-    local ok, erro = pcall(funcao, ...)
-    if not ok then log("erro: " .. tostring(erro)) end
+local function guarded(callback, ...)
+    local ok, err = pcall(callback, ...)
+    if not ok then log("error: " .. tostring(err)) end
 end
 
-LoopAsync(INTERVALO_MS, function()
-    ExecuteInGameThread(function() protegido(passo) end)
-    return etapa == "livre"  -- true encerra o relógio
+LoopAsync(INTERVAL_MS, function()
+    ExecuteInGameThread(function() guarded(step) end)
+    return stage == "free"  -- true stops the timer
 end)
 
 RegisterKeyBind(Key.F1, function()
-    ExecuteInGameThread(function() protegido(abrir, "arena") end)
+    ExecuteInGameThread(function() guarded(openMap, "arena") end)
 end)
 
-log("carregado (F1 = arena com bots)")
+log("loaded (F1 = bot arena)")
