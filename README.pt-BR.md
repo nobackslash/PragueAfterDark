@@ -8,27 +8,48 @@ Projeto de fã para jogar **Vampire: The Masquerade - Bloodhunt** offline, com p
 
 Os servidores oficiais fecharam em 28/04/2026. A ideia é um servidor local que assuma o papel deles.
 
-> **Em desenvolvimento.** O jogo abre offline, e o tutorial, o hub e a arena carregam, e a arena e Praga têm bots que lutam. O hub tem os menus originais, e o botão de jogar abre uma partida em Praga. XP e gravação ainda não funcionam no jogo.
+> **Em desenvolvimento.** Já dá para jogar partidas em Praga do começo ao fim contra bots. XP, níveis e passe de batalha ainda não estão ligados ao jogo.
 
 ## Situação
 
-| Parte | Situação |
-|---|---|
-| Conta nova, XP, nível e gravação | Pronto, sem teste no jogo |
-| Curva de XP | Aproximação baseada em relatos de jogadores |
-| Respostas ao jogo (login, configurações, personagens) | Testado em parte: o jogo aceita as primeiras |
-| Mod que leva ao tutorial, ao hub e à arena | Funciona no jogo |
-| Bots na arena | Funcionam: andam, correm e atiram entre si e em você |
-| Menus do hub | Os originais abrem; vários ainda sem conteúdo (loja, temporada, desafios) |
-| Botão de matchmaking | Funciona: o Q do hub abre Praga com bots |
-| Tela de modos de jogo | Dá para jogar a Caçada de Sangue (solo, com um ressurgimento) e o Ranqueado (solo, sem ressurgimento e sem guardar classificação); trios, duplas e mata-mata em equipe aparecem bloqueados, como em breve |
-| Instalador (UE4SS e configuração do jogo) | Funciona; desfazer testado só numa instalação sem jogar |
-| Aviso de fim de partida (mod) | A fazer |
-| Cosméticos | O servidor libera todos os 2.031 (roupas, cabelos, tatuagens, emotes, cartões) e o jogo aceita; o visual fica salvo, volta ao reabrir o jogo e aparece na partida (no guarda-roupa, clique duas vezes na peça para equipar). As peças são limitadas por clã e tipo de corpo, como no original |
-| Temporada, passe de batalha e loja | A fazer |
-| Conquistas da Steam | Em investigação |
-| Praga com bots | Abre numa rua aleatória com 39 bots de níveis variados, 40 jogadores como nas partidas reais, que lutam e finalizam quem cai, civis para se alimentar e soldados. O gás vermelho original fecha a cidade em cinco ondas. Vence o último de pé; depois vêm o resumo da partida e o hub. |
-| Regras de battle royale | Em investigação |
+✅ funciona, visto no jogo · 🧪 pronto, testado só fora do jogo · 🚧 em desenvolvimento · 📋 planejado
+
+### O que já funciona
+
+| Parte | Situação | Detalhes |
+|---|:---:|---|
+| O jogo abre offline | ✅ | Com o próprio login, sem anti-cheat e sem internet |
+| Instalador (`pad.py`) | ✅ | Instala com backup; desfazer só foi testado numa instalação sem jogar |
+| Tutorial, Elysium e arena | ✅ | Os três carregam |
+| Cosméticos | ✅ | O visual fica salvo e aparece na partida; as peças são limitadas por clã e tipo de corpo, como no original |
+| Tela de modos | ✅ | Caçada de Sangue (solo, um ressurgimento) e Ranqueado (solo, sem ressurgimento e sem guardar classificação) |
+| Contagem de partida encontrada | ✅ | O Q anuncia a partida e conta 3, 2, 1; Q de novo desiste |
+| Praga com 40 jogadores | ✅ | Você e 39 bots de níveis variados, civis para se alimentar e soldados |
+| Gás vermelho | ✅ | O original fecha a cidade em cinco ondas, com relógio e avisos |
+| Poderes de clã | ✅ | Liberados para você; cada bot sorteia clã, arquétipo e roupa |
+| Luta dos bots | ✅ | Atiram, diablerizam e respondem à caçada de sangue; sem balas, usam os punhos (dano dos punhos ainda não confirmado) |
+| Vitória, derrota e volta | ✅ | As telas originais e depois o Elysium |
+| Menu de pausa na partida | ✅ | Abre com ESC; sair da partida por ele ainda não foi testado |
+| Contador de abates | 🧪 | Testado só fora do jogo |
+| Conta, XP e nível no servidor | 🧪 | Ainda sem ligação com as partidas; a curva de XP é uma aproximação |
+
+### Roadmap
+
+| Parte | Situação | Detalhes |
+|---|:---:|---|
+| Resumo da partida | 🚧 | As cartas originais com seus números reais, médias e recordes |
+| XP no fim da partida | 🚧 | Nível do jogador e do arquétipo, com o motivo de cada ganho |
+| Launcher | 🚧 | Ainda não lançado: um programa só para instalar, jogar e desinstalar, sem precisar de Python |
+| Abertura da partida | 📋 | Escolher a área no mapa e o arquétipo, depois a entrada e a contagem originais |
+| Passes de batalha | 📋 | Um por vez, do primeiro ao último, liberando cosméticos ao jogar |
+| Desafios e recompensas | 📋 | O painel do Elysium e a tela de novas recompensas |
+| Personagens do Elysium | 📋 | Gente para conversar e suas missões |
+| Tela de espectador | 📋 | Assistir ao resto da partida |
+| Bots que fogem do gás | 📋 | Hoje continuam lutando dentro dele |
+| HUD completo da partida | 📋 | Feed de abates, ressonância do sangue, baús e o mais procurado |
+| Conquistas da Steam | 📋 | Conferir se as 35 podem ser ganhas jogando offline |
+| Trios, duplas e mata-mata em equipe | 📋 | Aparecem bloqueados, como em breve |
+| Jogar com amigos | 📋 | Por rede local, bem mais adiante |
 
 O plano e as descobertas estão em [docs/PLAN.md](docs/PLAN.md) (em inglês).
 
@@ -36,11 +57,9 @@ O plano e as descobertas estão em [docs/PLAN.md](docs/PLAN.md) (em inglês).
 
 - Windows 10 ou 11
 - Python 3.9 ou mais novo, sem pacotes extras
-- Bloodhunt instalado pela Steam (só será necessário quando houver integração com o jogo)
+- Bloodhunt instalado pela Steam e fechado durante a instalação
 
 ## Como usar
-
-Por enquanto, dá para rodar e testar o servidor sozinho.
 
 1. Baixe este repositório:
 
@@ -48,20 +67,13 @@ Por enquanto, dá para rodar e testar o servidor sozinho.
    git clone https://github.com/nobackslash/PragueAfterDark
    ```
 
-2. Na pasta do projeto, inicie o servidor. Ele só aceita conexões deste computador:
+2. Na pasta do projeto, instale no jogo:
 
    ```powershell
-   python server/server.py
+   python pad.py install
    ```
 
-3. Em outro terminal, simule uma partida e veja o perfil:
-
-   ```powershell
-   Invoke-RestMethod http://127.0.0.1:8080/local/match -Method Post -ContentType application/json -Body '{"id":"teste-1","seconds":600,"kills":3}'
-   ```
-   ```powershell
-   Invoke-RestMethod http://127.0.0.1:8080/local/profile
-   ```
+3. Dê dois cliques em `play.bat`. No Elysium, aperte E para escolher o modo e Q para jogar.
 
 O progresso fica em `server/data/progress.db`. Para recomeçar do zero, pare o servidor e apague esse arquivo. Apague também depois de simular partidas: não use nível simulado com o jogo e a Steam abertos, porque isso pode liberar conquistas de verdade.
 
@@ -69,7 +81,7 @@ Para levar o progresso a outro computador, pare o servidor e copie esse mesmo ar
 
 `server/data/requests.log` registra os pedidos do jogo e pode conter dados da conta. Revise antes de compartilhar.
 
-### Instalador (experimental)
+### Instalador
 
 Feche o jogo antes de usar.
 

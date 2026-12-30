@@ -56,7 +56,7 @@ return {
     },
     characters = {
         {  -- Brujah, female
-            body = 0, skin = 2,
+            clan = "Brujah", body = 0, skin = 2,
             base = {
                 EyeColorId = 0x69334A5C6EC92821,
                 TattooId = 0xBF640E5C6F4E2821,
@@ -105,7 +105,7 @@ return {
             shared = shared.female,
         },
         {  -- Brujah, male
-            body = 1, skin = 3,
+            clan = "Brujah", body = 1, skin = 3,
             base = {
                 EyeColorId = 0x69334A5C6EC92821,
                 TattooId = 0xBF640E5C6F4E2821,
@@ -156,7 +156,7 @@ return {
             shared = shared.male,
         },
         {  -- Nosferatu, female
-            body = 0, skin = 0,
+            clan = "Nosferatu", body = 0, skin = 0,
             base = {
                 EyeColorId = 0x69334A5C6EC92821,
                 TattooId = 0xBF640E5C6F4E2821,
@@ -203,7 +203,7 @@ return {
             shared = shared.female,
         },
         {  -- Nosferatu, male
-            body = 1, skin = 2,
+            clan = "Nosferatu", body = 1, skin = 2,
             base = {
                 EyeColorId = 0xAADD765C6EC98821,
                 TattooId = 0xBF640E5C6F4E2821,
@@ -252,7 +252,7 @@ return {
             shared = shared.male,
         },
         {  -- Toreador, female
-            body = 0, skin = 1,
+            clan = "Toreador", body = 0, skin = 1,
             base = {
                 EyeColorId = 0x69334A5C6EC92821,
                 TattooId = 0xBF640E5C6F4E2821,
@@ -301,7 +301,7 @@ return {
             shared = shared.female,
         },
         {  -- Toreador, male
-            body = 1, skin = 2,
+            clan = "Toreador", body = 1, skin = 2,
             base = {
                 EyeColorId = 0x46AAFC5C6EC94821,
                 TattooId = 0xBF640E5C6F4E2821,
@@ -354,7 +354,7 @@ return {
             shared = shared.male,
         },
         {  -- Ventrue, female
-            body = 0, skin = 3,
+            clan = "Ventrue", body = 0, skin = 3,
             base = {
                 EyeColorId = 0x69334A5C6EC92821,
                 TattooId = 0xBF640E5C6F4E2821,
@@ -384,7 +384,7 @@ return {
             shared = shared.female,
         },
         {  -- Ventrue, male
-            body = 1, skin = 3,
+            clan = "Ventrue", body = 1, skin = 3,
             base = {
                 EyeColorId = 0x5E0C5D5C6EC96821,
                 TattooId = 0xBF640E5C6F4E2821,
@@ -419,7 +419,7 @@ return {
             shared = shared.male,
         },
         {  -- Epsilon, female
-            body = 0, skin = 2,
+            clan = "Epsilon", body = 0, skin = 2,
             base = {
                 EyeColorId = 0x69334A5C6EC92821,
                 TattooId = 0xBF640E5C6F4E2821,
@@ -446,7 +446,7 @@ return {
             shared = shared.female,
         },
         {  -- Epsilon, male
-            body = 1, skin = 2,
+            clan = "Epsilon", body = 1, skin = 2,
             base = {
                 EyeColorId = 0x5E0C5D5C6EC96821,
                 TattooId = 0xBF640E5C6F4E2821,

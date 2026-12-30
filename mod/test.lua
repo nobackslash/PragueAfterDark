@@ -17,6 +17,7 @@ local function newMind()
     local mind = obj { BehaviorTree = fight, walks = 0, stops = 0, bites = 0,
         RunBehaviorTree = function(self, tree) self.running = tree; return true end,
         MoveToActor = function(self) assert(not self.running, "must stop fighting to finish"); self.walks = self.walks + 1 end,
+        K2_SetFocus = function(self, foe) self.focus = foe end,
         StopMovement = function(self) self.stops = self.stops + 1 end }
     mind.Blackboard = obj { GetValueAsBool = function() return mind.sees == true end, GetValueAsObject = function() return obj { bIsDowned = false } end }
     mind.BrainComponent = obj { StopLogic = function() mind.running = nil end }
@@ -61,8 +62,9 @@ local objectives = obj {
 }
 local listening, unlocked = true, 0
 local hazes = 0
+local blows = 0  -- of the bots
 local bullets, refills, reloads, powers, iconSetups = obj(), 0, 0, {}, 0
-local mode = obj {
+local mode; mode = obj {
     UnlockPlayer = function() unlocked = unlocked + 1 end,
     OnTutorialStart = { Clear = function() listening = false end },
     ObjectiveTracker = objectives,
@@ -78,7 +80,9 @@ local mode = obj {
         game.LocalPlayers[#game.LocalPlayers + 1] = obj { PlayerController = obj {
             PlayerDownedAudioEvent = silence, TargetDownedAudioEvent = obj(), DeathNotifierAkAudioEvent = obj(),
             Pawn = pawn, LocalAIController = newMind(), DamageFeedbackComponent = obj(),
-            PlayerState = obj { CharacterAppearance = { PersistentAppearance = {} }, OnRep_CharacterAppearance = function(self) outfits[#outfits + 1] = self.CharacterAppearance end },
+            PlayerState = obj { CharacterAppearance = { PersistentAppearance = {}, kit = mode.TutorialBotArchetype }, OnRep_CharacterAppearance = function(self) outfits[#outfits + 1] = self.CharacterAppearance end },
+            GetDisciplineComponenet = function() return { UnlockDisciplineSlot = function() end } end,
+            AttackRelease = function() end, StartAttackMouse = function() blows = blows + 1 end,
             TryReload = function() reloads = reloads + 1; pawn.dry = false end,
             EquipWeaponForSlot = function(_, slot) equipped = equipped + 1; assert(slot == (equipped % 2 == 1 and 3 or 0)); return true end,
             HasRangedWeaponCurrentlyEquipped = function() return true end,
@@ -101,7 +105,8 @@ end
 print = function(s) logs[#logs + 1] = s end
 os.time = function() return now end
 ExecuteInGameThread = function(f) queue[#queue + 1] = f end
-LoopInGameThreadWithDelay = function(_, f) loops[#loops + 1] = f end
+local quick = {}  -- the loops that run several times a second
+LoopInGameThreadWithDelay = function(interval, f) loops[#loops + 1] = f; if interval == 200 then quick[#quick + 1] = f end end
 local custom
 RegisterCustomProperty = function(p) custom = p end
 PropertyTypes = { FloatProperty = {} }
@@ -134,10 +139,18 @@ local shots, aim = 0, nil
 local function soldier(eyes) return obj { EntityCombatComponent = obj(), IsDead = function() return false end, CurrentTarget = { Get = function() return aim or null end },
     GetController = function() return obj { LineOfSightTo = function() return eyes end } end, StartFireWeapon = function(_, at) assert(at == aim); shots = shots + 1; return true end } end
 local soldiers = { soldier(true), soldier(false), obj { EntityCombatComponent = null } }  -- the last one is a civilian
-local notice = obj { words = "00 SECONDS LEFT", IsVisible = function() return true end }
-notice.Sub_Text = obj { GetText = function() return { ToString = function() return notice.words end } end, SetText = function(_, text) notice.words = text end }
+local notice = obj { words = "00 SECONDS LEFT", GetAddress = function() return 1 end, IsVisible = function() return true end }
+notice.Sub_Text = obj { GetText = function() return { ToString = function() return notice.words end } end, SetText = function(_, text) notice.words = text end }; local shownText = notice.Sub_Text
 local counter = obj { HolyIncense = null, visible = 0, UpdatePlayerCount = function(self, _, n) self.alive = n end, SetKillCount = function(self, n) self.kills = n end, IsInViewport = function() return true end, GetVisibility = function(self) return self.visible end, SetVisibility = function(self, v) self.visible = v end }
 local searches, cards = {}, {}
+local selection = obj { bShouldStartQueue = true }
+local counts, countOpen = 0, false
+game.CreateJoinGameMenu = function(self)
+    local part = { SetVisibility = function() end, SetText = function() end }
+    self.JoinGameMenuWB = obj { IsInViewport = function() return false end, AddToViewport = function() countOpen = true end, RootWidget = obj(part), PopupRoot = obj(part),
+        Countdown = obj(part), BackButton = obj(part), TriggerCountdownAnimation = function(window, n) counts = counts + 1; window.CountdownValueLeft = n end }
+end
+game.CloseJoinGameMenu = function(self) self.JoinGameMenuWB, countOpen = null, false end
 for i, level in ipairs({ 0, 1001 }) do
     cards[i] = obj { GameMode = { PlayerLevelMin = level, Body = { ToString = function() return "Em breve. Outro modo." end } },
         SetWarning = function(self, disabled, text, padlock) assert(disabled and padlock); self.warning = text end }
@@ -147,6 +160,9 @@ FName = function(name) return name end
 local wins, losses, summaries = 0, 0, 0
 game.ShowPostMatchScreen = function() summaries = summaries + 1 end
 game.GetCurrentLoadingScreen = function() return screen end
+local letGo = 0
+game.CloseLoadingScreen = function() letGo = letGo + 1 end
+game.GetArchetypeData = function(_, kind) assert(kind >= 1 and kind <= 9); return kind end
 game.GetLoadingScreenAssets = function()
     return { LoadingScreenAssets = { ForEach = function(_, f) f({ get = function() return "tutorial mode" end }) end } }
 end
@@ -170,6 +186,7 @@ FindAllOf = function(class)
     if class == "TigerNpcCapSpawner" then return streets end
     if class == "TBP_AISpawner_C" then return guards end
     if class == "TBP_UI_GameModeCard_C" then return cards end
+    if class == "TBP_UI_GameModeSelection_C" then return { selection } end
     if class == "TBP_UI_Disciplines_C" then return { obj { OnInitializeDisciplineUi = function() assert(#powers > 0 and #powers % 2 == 0); iconSetups = iconSetups + 1 end, Tutorial_Toggle_Silence_VFX = function(_, silence) assert(silence == false); hazes = hazes + 1 end } } end
     if class == "TBP_UI_GameStateTimer_C" then return { counter } end
     assert(class == "TBP_UI_MoviePlayer_C"); return movies
@@ -184,9 +201,10 @@ local botSettings = obj { BotCombatTransitionDelayMax = 3, AttackedResponsePrior
 StaticConstructObject = function(_, outer) return obj { outer = outer } end
 StaticFindObject = function(path)
     if path:find("BotSubsystemSettings") then return botSettings end
+    if path:find("InternationalizationLibrary") then return obj { GetCurrentLanguage = function() return { ToString = function() return "pt-BR" end } end } end
     if path:find("Default__GameplayStatics") then return obj { GetTimeSeconds = function() return 77 end } end
     if path:find("WidgetBlueprintLibrary") then
-        return obj { Create = function(_, w, class, owner)
+        return obj { SetInputMode_GameOnly = function(_, who) assert(who == controller) end, Create = function(_, w, class, owner)
             assert(w == world and class == "victory" and owner == controller)
             return obj { AddToViewport = function() wins = wins + 1 end }
         end }
@@ -200,14 +218,18 @@ local function interface()
     assert(now ~= other, "each part needs an owner")
     return now == "match" and now or "hub"
 end
-local pauseMenu
 local pick  -- the game tells the server which mode was chosen
+local answered  -- what the interface was told about the mode
 local function choose(mode) pick(nil, { get = function() return { ToString = function() return mode end } end }) end
 
+local pressReady
+FindFirstOf = function(name) assert(name == "TBP_UI_Elysium_InGameQueueIndicator_C")
+    return obj { GetClass = function() return { GetFullName = function() return "Class /Game/Corner_C" end } end } end
 RegisterHook = function(name, f)
+    if name == "/Game/Corner_C:OnReadyInput" then assert(not pressReady, "must listen to the ready key once per map"); pressReady = f; return end
     if name:find("StartFadeOut") then assert(not goodbye, "must hold the loading screen once"); goodbye = f; return end
     if name:find("Server_SetSelectedGameMode") then pick = f; return end
-    assert(name:find("TBP_UI_MatchMenu_C:Set Button")); assert(not pauseMenu, "must follow the menu once"); pauseMenu = f
+    error("unexpected hook " .. name)
 end
 RegisterKeyBind = function(k, f) keys[k] = f end
 Key = { F1 = 1, F2 = 2, F3 = 3, F4 = 4, F5 = 5, F6 = 6 }
@@ -228,9 +250,9 @@ local function flush() local q = queue; queue = {}; for _, f in ipairs(q) do f()
 local function steps(n) for _ = 1, n do now = now + 2; for _, f in ipairs(loops) do f() end; flush() end end
 -- what the pause menu shows after the game chose its buttons: leave the tutorial, leave the match
 local function pause()
-    local function button(v) return { v = v, SetVisibility = function(self, x) self.v = x end } end
+    local function button(v) return { v = v, GetVisibility = function(self) return self.v end, SetVisibility = function(self, x) self.v = x end } end
     local menu = obj { ButtonLeaveTutorial = button(0), LeaveSessionButton = button(1) }
-    pauseMenu({ get = function() return menu end })
+    game.MatchMenuWB = menu; for _, f in ipairs(quick) do f() end; game.MatchMenuWB = nil
     return (menu.ButtonLeaveTutorial.v == 0 and "tutorial" or "") .. (menu.LeaveSessionButton.v == 0 and "match" or "")
 end
 local function press(k) keys[k](); flush() end
@@ -245,7 +267,7 @@ press(4); assert(commands[1] == "open /Game/Maps/Elysium/ML_Elysium?game=Tutoria
 map, loaded = "World /Game/Maps/Elysium/ML_Elysium.ML_Elysium", true
 steps(3); assert(#commands == 2 and commands[2] == commands[1], "must open the hub again, once, with its own interface")
 local cleared, dressed = 0, 0
-controller.PlayerState = obj { OnRep_CharacterAppearance = function() dressed = dressed + 1 end, OnGroupReadyStateChanged = { Clear = function() cleared = cleared + 1 end }, IsA = function() return map:find("ML_Elysium") ~= nil end, bIsReadyForMatchmaking = false, TrainingVideoGrimoireEntry = obj() }
+controller.PlayerState = obj { Client_OnSelectedGameModeChanged = function(_, mode) answered = mode end, OnRep_CharacterAppearance = function() dressed = dressed + 1 end, OnGroupReadyStateChanged = { Clear = function() cleared = cleared + 1 end }, IsA = function() return map:find("ML_Elysium") ~= nil end, bIsReadyForMatchmaking = false, TrainingVideoGrimoireEntry = obj() }
 steps(2); assert(controller.PlayerState.TrainingVideoGrimoireEntry and not videoSeen, "must show the video the first time")
 controller.PlayerState.TrainingVideoGrimoireEntry = nil; steps(1); assert(videoSeen, "must remember the video")
 controller.PlayerState.TrainingVideoGrimoireEntry = obj(); steps(1); assert(not controller.PlayerState.TrainingVideoGrimoireEntry, "must not repeat the video")
@@ -254,8 +276,14 @@ assert(dressed == 0, "must wait for the looks and the body in the hub")
 controller.PlayerState.bHasLoadedAppearance = true; steps(2); assert(dressed == 0)
 controller.Pawn = obj(); steps(3); assert(dressed == 1, "must dress the player once in the hub")
 assert(cards[1].warning == nil and cards[2].warning == "Em breve", "must lock only the modes that are not ready"); dressed = 0; controller.Pawn = null
-controller.PlayerState.bIsReadyForMatchmaking = true; steps(3); assert(#searches == 1 and searches[1] == "br_solo0", "must look for a match once")
-controller.PlayerState.bIsReadyForMatchmaking = false; steps(1); controller.PlayerState.bIsReadyForMatchmaking = true; steps(1); assert(#searches == 2)
+choose("br_solo"); assert(not answered, "an answer during the click counts as a second click"); assert(not selection.bShouldStartQueue, "choosing a mode must not start a match"); steps(1); assert(answered == "br_solo", "the menu must hear which mode was chosen")
+local ready = controller.PlayerState
+ready.bIsReadyForMatchmaking = true; steps(1); assert(countOpen and #searches == 0, "must announce the match before entering")
+game.JoinGameMenuWB.CountdownValueLeft = 1; steps(1); assert(game.JoinGameMenuWB.CountdownValueLeft == 2, "the window must never look for a server")
+ready.SetReadyState = function(_, value) ready.bIsReadyForMatchmaking = value end
+pressReady(); steps(1); steps(1); assert(not ready.bIsReadyForMatchmaking and not countOpen, "giving up must close the count"); steps(20); assert(#searches == 0)
+ready.bIsReadyForMatchmaking = true; steps(20); assert(#searches == 1 and searches[1] == "br_solo0" and not countOpen, "must look for a match once")
+ready.bIsReadyForMatchmaking = false; steps(1); ready.bIsReadyForMatchmaking = true; steps(20); assert(#searches == 2 and counts == 3)
 counter.visible = 0
 assert(pause() == "", "nothing to leave in the hub")
 assert(interface() == "hub"); local before = #commands
@@ -306,11 +334,13 @@ for i = 2, 6 do
     assert(bot.Pawn.TakeDamageAkComp.volume == 0, "must hush the pain of the bots")
 end
 local looks = require("looks")
+local kinds = { Brujah = { true, true }, Toreador = { [3] = true, [4] = true }, Nosferatu = { [5] = true, [6] = true }, Ventrue = { [7] = true, [8] = true }, Epsilon = { [9] = true } }
 for _, look in ipairs(outfits) do
     local owner
     for _, c in ipairs(looks.characters) do if c.base.BodyTypeModifierId == look.BodyTypeModifierId then owner = c end end
     local function has(list, id) for _, x in ipairs(list) do if x == id then return true end end end
     assert(look.BodyType == owner.body and has(owner.heads, look.HeadId) and has(owner.hair, look.HairId), "pieces must fit the clan and the body")
+    assert(kinds[owner.clan][look.kit], "the archetype must belong to the clan of the looks")
     local outfit = look.PersistentAppearance.OutfitId
     assert(has(owner.outfits, outfit) or has(owner.shared, outfit), "the outfit must fit the clan and the body")
 end
@@ -374,6 +404,7 @@ gasAt = here + 90000; steps(9); assert(moved == 2, "must take a distant bot away
 for p, at in pairs(near) do p.dead, p.at = true, at or nil end
 stuck.at = { X = here + 80000, Y = 0 }; steps(9); assert(moved == 2, "must bring a distant bot when there is room"); moved = 1
 assert(gases == 1 and state.HolyIncense == cityGas, "must keep the gas of the city")
+assert(letGo > 0, "the game must let go of the loading screen, or the pause menu stays shut")
 cityWaves.RevealedWaves[1] = { Index = 1, Positions = {}, TotalVerts = -1 }; steps(3)
 assert(cityWaves.drawn == 1 and cityWaves.RevealedWaves[1].TotalVerts == 3, "must draw each wave once")
 local corner = cityWaves.RevealedWaves[1].Positions[2]
@@ -417,6 +448,9 @@ hunter.dead = true; steps(2); other.dead = true
 other.dead, other.at = false, { X = 0, Y = 0, Z = 0 }; controller.Pawn.bIsDowned = true; here = 100; other.at.Z = 1000; steps(1); assert(mindOf(3).bites == 0, "height counts too"); other.at.Z = 0; steps(2)
 assert(mindOf(3).bites == 1 and controller.Pawn.fed, "must finish the player too")
 controller.Pawn.dead = true; steps(2); assert(mindOf(3).running == fight, "must fight again after finishing the player")
+prey.dead, prey.fed, prey.bIsDowned, prey.at = false, false, true, { X = 0, Y = 50000, Z = 0 }
+other.at = { X = 2000, Y = 50000, Z = 0 }; steps(20); assert(not mindOf(3).running, "must go for the downed")
+prey.fed = true; steps(2); assert(mindOf(3).running == fight, "must not wait beside somebody else's meal"); prey.dead = true
 map = "World /Game/ML_Boot"; steps(1)
 -- losing: a new match in which the player dies first
 do
@@ -428,6 +462,19 @@ do
     victim.at, gasAt = { X = here + 300, Y = 0, Z = 0 }, here + 300; steps(10); assert(not victim.dead, "the gas takes its time")
     steps(25); assert(victim.dead and counter.alive == 39, "whoever stays in the gas must die"); gasAt = nil
     local seat = game.LocalPlayers[8].PlayerController; victim = seat.Pawn
+    -- fists, only without bullets and with somebody close
+    do
+        local fighter, foe = game.LocalPlayers[9].PlayerController, game.LocalPlayers[10].PlayerController.Pawn
+        local mind, body = fighter.LocalAIController, fighter.Pawn; foe.bIsDowned = false
+        body.at, foe.at = { X = here + 300, Y = 9000, Z = 0 }, { X = here + 400, Y = 9000, Z = 0 }
+        mind.Blackboard.GetValueAsObject = function() return foe end
+        steps(2); assert(blows == 0 and mind.running == fight, "whoever has bullets must shoot")
+        foe.at.Y = 90000; body.dry = true; steps(1); assert(blows == 0, "nobody close, nobody to hit")
+        foe.at.Y = 9000; body.dry, body.bag = true, 0; steps(1); assert(blows == 1 and mind.focus == foe, "must fight with its fists")
+        steps(2); assert(blows == 3 and body.dry, "must not reload in the middle of the fight")
+        foe.at.Y = 90000; steps(3); assert(blows == 3 and not body.dry and mind.running == fight, "must go back to the gun and reload it")
+        mind.Blackboard.GetValueAsObject = function() return obj { bIsDowned = false } end
+    end
     -- kills
     seat.PlayerState.Killer = obj { GetAddress = function() return 7 end }; controller.Pawn.GetAddress = function() return 7 end
     -- respawn
@@ -448,7 +495,7 @@ do
     me.bIsDowned = true; steps(4); assert(came == 0 and losses == 0); steps(8); assert(came == 1 and losses == 0 and me.bCanBeDamaged == false, "the player must come back from the gas")
     gasAt = nil; steps(16); assert(me.bCanBeDamaged and not held and drops == 0 and spot().Z > 0, "and be back in reach soon after")
     choose("br_solo_ranked")
-    assert(counter.HolyIncense == cityGas and notice.words == "18 SECONDS LEFT", "must tell the time of the red gas")
+    assert(counter.HolyIncense == cityGas and notice.words == "17 SECONDS LEFT", "must tell the time of the red gas"); assert(notice.Sub_Text ~= shownText, "the 00 of the game must go where nobody sees it")
     assert(shots == 0, "soldiers without a target must not shoot"); aim = controller.Pawn; steps(6); assert(shots > 0, "soldiers must shoot who they see")
     local fired = shots; aim.bIsDowned = true; steps(6); assert(shots == fired, "must spare the downed"); aim.bIsDowned = false; aim = nil
     -- blood hunt

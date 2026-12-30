@@ -36,7 +36,8 @@ The measure of success: somebody who does not know about the project should look
 - [ ] Find why the game closed after about 6 minutes in Prague on 2026-12-30 (12:47), inside `UE4SS.dll`. Suspected, not proven: `LoopAsync` runs the mod on another thread, sharing Lua's state with the game's. The timers now run on the game's thread (`LoopInGameThreadWithDelay`); eight and a half minutes in Prague passed without closing, which is not proof yet
 - [x] Open the hub already wearing the saved looks: after a restart the body kept the default ones, although matches showed the right ones. Fixed as in matches and seen in the game after a restart
 - [x] Give each bot random looks, so they pass for players (`looks.lua` lists the pieces that fit each clan and body); the owner saw it in the game. The red shirt is the single look of the tutorial mode (`BotAppearance`)
-- [ ] Show the right options in the pause menu: hub and matches run on the tutorial mode, so it offered to leave the tutorial. The hub's menu is right in the game; still to see the match's, above all whether its own "leave" button returns to the hub offline
+- [x] Show the right options in the pause menu, and open it in matches. ESC did nothing there: the game refuses the menu while it still holds a loading screen (`CanOpenMainMenu`), so the mod lets go of it with `CloseLoadingScreen`. The buttons are now set on every menu the game creates. Seen in a match: back, settings, leave the session, leave the game
+- [ ] Try "leave the session" in a match: it asks the server for the numbers of the match and waits for them
 - [x] Fix heads and hair that did not equip in the customization screen
 - [ ] Tell the player why a piece cannot be equipped (clan or body type), which the game does silently
 
@@ -52,8 +53,21 @@ The measure of success: somebody who does not know about the project should look
 - [x] The blood hunt calls up to three bots within 150 m to whoever broke the Masquerade
 - [x] Respawn in the Blood Hunt, none in Ranked, which has its own card. Seen in the game, both: in Ranked nobody came back and the gas ended the match of the player, with the defeat and the summary. In the Blood Hunt a player taken by the gas came back 10 seconds later on another street, walking. The new streets take some seconds to load and the body fell through them, so the mod holds the player up and tries again until the feet touch the ground. The game's ghost mode does not turn on in the tutorial mode; the mod keeps the player unhurt instead
 - [ ] The count of kills beside the survivors (`PlayerState.Killer`): tested outside the game only
+- [x] The number in the notice of the gas flickered: the game kept writing 00 over it. The notice now writes into a text nobody sees, and the mod into the one on the screen. Seen counting without a flicker
+- [x] Nobody comes back inside the gas: the place must be outside the current circle and the next one (`IsLocationInsideHolyIncense`). Seen in the game: 13 came back, none of them in either
+- [x] A bot gives up at once when another is already drinking the same prey, instead of standing around
+- [ ] Bots use their fists when the magazine is dry and somebody is near, then go back to the gun. Seen switching in the game; still to confirm that the punches hurt
+- [x] Each bot draws a clan and an archetype, with the powers and an outfit of that clan (`GetArchetypeData` into `TutorialBotArchetype`). Seen in the game
+- [x] The mode screen marks a single mode and the corner of the Elysium shows it. The choice is confirmed just after the click: during it, the game takes the answer as a second click and starts a match
+- [x] A match found is announced with the game's own window (`JoinGameMenu`) and counted 3, 2, 1; Q gives up. The window is closed before it looks for a server that is gone
 
 **Next, once the match works** (asked for by the owner)
+- [ ] The opening of the match, as in the owner's pictures: pick the area on the map (a random one without a choice), pick the archetype, wait for the players, then the picture dissolves into the street, the character walks in and everybody stands still during "match starts in"
+- [ ] Records and averages of the summary, kept by the local server
+- [ ] Battle passes one at a time, in order, from the first to the last. Finishing one starts the next, and the cosmetics come from them instead of being all there at the start
+- [ ] The panel of the Elysium with the tier of the pass and the tracked challenges
+- [ ] The "new rewards" screen when coming back to the Elysium
+- [ ] The spectator screen, after losing
 - [ ] Fill in the summary of the match, which opens empty today, with what the original showed: place, kills, damage, time alive and the XP earned
 - [ ] Tie every system to the progression, right after the match is solid: XP reported at the end of a match, levels and what they unlock
 - [ ] Tie the challenges to the game, with the XP they give

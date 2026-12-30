@@ -35,6 +35,16 @@ local CHASE_REACH = 2000   -- from this close they fight on their own
 local CHASERS = 3        -- how many come at once
 local SOLDIER_MS = 2500  -- between one burst of each soldier and the next
 local NOTICE_MS = 200    -- the game shows 00 until the number is written
+-- How close somebody must be to start a fist fight and how far to end it, in how many seconds
+-- it ends anyway, and how far a fist goes.
+local BRAWL_REACH, BRAWL_END, BRAWL_LIMIT, FIST_REACH = 500, 900, 8, 180
+-- The numbers of ETigerPowerKitType.
+local CLANS = {
+    { name = "Brujah", archetypes = { 1, 2 } }, { name = "Toreador", archetypes = { 3, 4 } },
+    { name = "Nosferatu", archetypes = { 5, 6 } }, { name = "Ventrue", archetypes = { 7, 8 } },
+    { name = "Epsilon", archetypes = { 9 } },
+}
+local QUEUE_WAIT = 3     -- seconds counted down before entering the match
 local HUNT_MS = 500      -- how often to look for downed players to finish
 local HUNT_RANGE = 3000  -- how far a bot goes to finish a downed player, in centimeters
 local HUNT_REACH = 190   -- from this close it can start, in centimeters
@@ -63,7 +73,6 @@ local LAND_WAIT, LAND_DROP = 3, 500  -- seconds held up before each try, and how
 local LIVES, RESPAWN_WAIT, SAFE_TIME, LAST_WAVE = 1, 8, 8, 4
 local HUB_MODE = "/Game/GameBlueprints/Elysium/TBP_ElysiumGameMode.Default__TBP_ElysiumGameMode_C"
 local PARTS = { "HUDClass", "PlayerControllerClass", "PlayerStateClass", "GameStateClass", "DefaultPawnClass" }
-local PAUSE_MENU = "/Game/UI/Widgets/Match/TBP_UI_MatchMenu.TBP_UI_MatchMenu_C:Set Button Visibility and Usability"
 -- Kept by the body of who shoots and played only for them.
 local WIN_SCREEN = "/Game/UI/Widgets/PostMatch/TBP_UI_WinScreen.TBP_UI_WinScreen_C"
 local HIT_SOUNDS = { "HitEnemyAudioEvent", "HitEnemyHeadAudioEvent", "ExtraHealthHitAudioEvent", "VentrueClanBuffHitAudioEvent", "HalfHealthBreakAudioEvent" }
@@ -101,6 +110,10 @@ local fallen = {}        -- when each player died, until coming back
 local kills = 0          -- of the player in this match
 local landing = nil      -- where the player is coming back, until the feet touch the ground
 local safeUntil = nil   -- the player is back but still out of reach
+local readyHeard, giveUp = false, false
+local queueTicks = nil    -- how long the count of the match found is running
+local modeToTell = false -- the menu does not know yet which mode was chosen
+local noticeTexts = {}   -- the text on the screen of each notice of the red gas
 local inGas = {}         -- since when each bot is in the red gas
 local haven = nil        -- where the red gas closes
 local cityGas = false    -- the red gas of the real matches is in this map
@@ -110,12 +123,13 @@ local covered = nil      -- when our loading screen was asked for, to hide the a
 local released = false   -- the player can move in Prague
 local difficulty = 1       -- position in DIFFICULTIES
 local skills = {}          -- the difficulty each bot drew
+local clans = {}           -- the clan each bot drew
+local brawlers = {}        -- bots out of bullets that fight with their fists
 local queued = 0           -- bots still to be created
 local videoPending = false -- the training video was still to be shown
 local login = ""           -- map options that tell the game who is playing; the server gives them
 local searching = false   -- a match was asked for since the player became ready
 local hubDressed = false   -- the body in the hub already wears the saved looks
-local menuHooked = false   -- the pause menu already shows the right options
 local hubIncomplete = false -- the hub was opened before its own parts were loaded
 
 local function log(text) print("[PragueAfterDark] " .. text .. "\n") end
@@ -253,21 +267,14 @@ local function hideObjectives()
 end
 
 -- Hub and matches run on the tutorial mode, so the pause menu offers to leave the tutorial.
--- Whenever the menu picks its buttons, this puts back the ones for the place the player is in.
+-- While it is open, this keeps the buttons for the place the player is in.
 local function fixPauseMenu()
-    if menuHooked or not valid(StaticFindObject(PAUSE_MENU)) then return end
-    menuHooked = true
-    local visible, collapsed = 0, 1
-    local function choose(context)
-        guarded(function()
-            local menu = context:get()
-            if not (onOwnMap() and valid(menu)) then return end
-            menu.ButtonLeaveTutorial:SetVisibility(collapsed)
-            menu.LeaveSessionButton:SetVisibility(ownMap:find("ml_elysium", 1, true) and collapsed or visible)
-        end)
-    end
-    RegisterHook(PAUSE_MENU, choose, choose)
-    log("pause menu ready")
+    if not onOwnMap() then return end
+    local menu, visible, collapsed = UEHelpers.GetGameInstance().MatchMenuWB, 0, 1
+    if not (menu and valid(menu)) then return end
+    local leave = ownMap:find("ml_elysium", 1, true) and collapsed or visible
+    if menu.ButtonLeaveTutorial:GetVisibility() ~= collapsed then menu.ButtonLeaveTutorial:SetVisibility(collapsed) end
+    if menu.LeaveSessionButton:GetVisibility() ~= leave then menu.LeaveSessionButton:SetVisibility(leave) end
 end
 
 -- The first match of an account is preceded by a two-minute video. The game forgets that it was
@@ -305,6 +312,16 @@ end
 -- In the hub, the button that says the player is ready only tells the server, whose hub mode
 -- would start the search. Here the mod starts it; the game then asks our server for a match.
 -- The tutorial mode also brings the counter of players and kills, which belongs to matches.
+-- The original server answered the choice of a mode, and only then the menu unmarks the other
+-- card and the corner of the hub changes. Answering during the click counts as a second one,
+-- which looks for a match.
+local function tellMode()
+    if not modeToTell then return end
+    modeToTell = false
+    local state = hubState()
+    if state then state:Client_OnSelectedGameModeChanged(chosenMode) end
+end
+
 local function runHub()
     if not (onOwnMap() and ownMap:find("ml_elysium", 1, true)) then return end
     for _, counter in ipairs(FindAllOf("TBP_UI_GameStateTimer_C") or {}) do
@@ -322,13 +339,68 @@ local function runHub()
         state:OnRep_CharacterAppearance()
         log("looks put on the player in the hub")
     end
-    local ready = state.bIsReadyForMatchmaking
-    if ready and not searching then
+end
+
+-- The notice of a match found, with the game's own window and numbers.
+local function showCount()
+    local game = UEHelpers.GetGameInstance()
+    game:CreateJoinGameMenu({})
+    local window = game.JoinGameMenuWB
+    if not valid(window) then return end
+    if not window:IsInViewport() then window:AddToViewport(100) end
+    local language = StaticFindObject("/Script/Engine.Default__KismetInternationalizationLibrary"):GetCurrentLanguage():ToString()
+    window.TitleText = FText(language:sub(1, 2) == "pt" and "PARTIDA ENCONTRADA" or "MATCH FOUND")
+    for _, part in ipairs { "RootWidget", "PopupRoot", "Countdown" } do window[part]:SetVisibility(4) end
+    window.BackButton:SetVisibility(1)  -- it leaves a search on the internet
+    window:TriggerCountdownAnimation(QUEUE_WAIT)
+    -- The window takes the keys, and the ready key is what gives up.
+    local player = game.LocalPlayers[1].PlayerController
+    StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary"):SetInputMode_GameOnly(player)
+    player.bShowMouseCursor = false
+end
+
+-- The corner of the Elysium hears the ready key again, but does not know there is a match to give up.
+local function hearReady()
+    local corner = FindFirstOf("TBP_UI_Elysium_InGameQueueIndicator_C")
+    if readyHeard or not (corner and valid(corner)) then return end
+    RegisterHook(corner:GetClass():GetFullName():match(" (.*)$") .. ":OnReadyInput", function() giveUp = true end)
+    readyHeard = true
+end
+
+local function closeCount()
+    local game = UEHelpers.GetGameInstance()
+    if valid(game.JoinGameMenuWB) then game:CloseJoinGameMenu() end
+end
+
+-- The match is ready at once: it is announced and counted down, with time to give up.
+local function queueUp()
+    if not (onOwnMap() and ownMap:find("ml_elysium", 1, true)) then return end
+    local state = hubState()
+    if not state then return end
+    if not state.bIsReadyForMatchmaking then
+        if queueTicks and not searching then guarded(closeCount) end
+        queueTicks, searching = nil, false
+    elseif not queueTicks then
+        queueTicks, giveUp = 0, false
+        log("match found")
+        guarded(showCount)
+        guarded(hearReady)
+    elseif giveUp and not searching then
+        giveUp = false
+        log("the player gave up")
+        state:SetReadyState(false)
+    elseif not searching then
+        queueTicks = queueTicks + 1
+        local window = UEHelpers.GetGameInstance().JoinGameMenuWB
+        -- At the end of the count the window would look for a server that is gone.
+        if valid(window) and window.CountdownValueLeft <= 1 then window.CountdownValueLeft = 2 end
+        if queueTicks * NOTICE_MS < QUEUE_WAIT * 1000 then return end
+        searching = true
         log("looking for a match")
+        guarded(closeCount)
         guarded(showCover)
         UEHelpers.GetGameInstance():FindMatch(chosenMode, chosenMode == RANKED and 1 or 0)
     end
-    searching = ready
 end
 
 -- The tutorial takes place inside Prague: its missions wait there for the tutorial mode to
@@ -445,7 +517,7 @@ local function safePlaces(center)
     if not (gas and valid(gas)) then return places end
     local safe = {}
     for _, place in ipairs(places) do
-        if not gas:IsLocationInsideHolyIncense(place, true) then safe[#safe + 1] = place end
+        if not gas:IsLocationInsideHolyIncense(place, false) and not gas:IsLocationInsideHolyIncense(place, true) then safe[#safe + 1] = place end
     end
     return safe
 end
@@ -489,6 +561,8 @@ local function coverArrival()
         for _, left in ipairs(FindAllOf("TBP_UI_LoadingScreen_Simple_C") or {}) do
             if valid(left) then left:RemoveFromParent() end
         end
+        -- While the game holds on to one, it refuses to open the pause menu.
+        UEHelpers.GetGameInstance():CloseLoadingScreen()
         log("loading screen gone")
     end
 end
@@ -525,11 +599,15 @@ end
 
 -- The tutorial locks the powers until its lessons about them. The icons on the screen only
 -- notice the change when they are set up again.
+local function openPowers(player)
+    local powers = player:GetDisciplineComponenet()  -- the game's own spelling
+    for _, slot in ipairs(POWER_SLOTS) do powers:UnlockDisciplineSlot(slot) end
+end
+
 local function unlockPowers()
     local player = human()
     if not (player and valid(player.Pawn)) then return end
-    local powers = player:GetDisciplineComponenet()  -- the game's own spelling
-    for _, slot in ipairs(POWER_SLOTS) do powers:UnlockDisciplineSlot(slot) end
+    openPowers(player)
     for _, icons in ipairs(FindAllOf("TBP_UI_Disciplines_C") or {}) do
         if valid(icons) then
             icons:OnInitializeDisciplineUi()
@@ -551,8 +629,12 @@ end
 -- The tutorial mode gives every bot the same looks. Each one gets a clan, a body and pieces that
 -- fit both. The numbers stay valid as they are: the game reads their 64 bits without a sign.
 local function dressBot(i, bot)
-    local character, state = any(looks.characters), bot.PlayerState
+    local state, fitting = bot.PlayerState, {}
     if not valid(state) then return end
+    for _, character in ipairs(looks.characters) do
+        if not clans[i] or character.clan == clans[i].name then fitting[#fitting + 1] = character end
+    end
+    local character = any(fitting)
     local appearance = state.CharacterAppearance
     for field, item in pairs(character.base) do appearance[field] = item end
     appearance.BodyType, appearance.SkinColorIndex = character.body, character.skin
@@ -562,7 +644,7 @@ local function dressBot(i, bot)
     local pick = math.random(#own + #shared)
     appearance.PersistentAppearance.OutfitId = own[pick] or shared[pick - #own]
     state:OnRep_CharacterAppearance()
-    log(string.format("bot %d dressed: outfit %016X", i, appearance.PersistentAppearance.OutfitId))
+    log(string.format("bot %d dressed: %s, archetype %s, outfit %016X", i, character.clan, tostring(state.ArchetypeType), appearance.PersistentAppearance.OutfitId))
 end
 
 -- What a player hears when they hit or down somebody, or when they die, sounds for every local
@@ -647,6 +729,8 @@ local function spawnBots()
         local i = #players + 1
         skills[i] = any(DIFFICULTIES[difficulty])
         mode.BotDifficulty = skills[i]
+        clans[i] = any(CLANS)
+        mode.TutorialBotArchetype = UEHelpers.GetGameInstance():GetArchetypeData(any(clans[i].archetypes))
         mode:SpawnTutorialBot()
         queued = queued - 1
         if #players < i then
@@ -752,7 +836,7 @@ local function guideBots()
                 placed[i] = true
             end
             guarded(unstick, i, bot, center)
-            if armed[i] then guarded(reload, i, bot) end
+            if armed[i] and not brawlers[i] then guarded(reload, i, bot) end
             if not armed[i] then
                 armed[i] = true  -- even if it fails, so it is not repeated
                 -- Bots play on this same screen: without this, the numbers of the damage they
@@ -765,12 +849,13 @@ local function guideBots()
                 end)
                 guarded(arm, i, bot)
                 guarded(dressBot, i, bot)
+                guarded(openPowers, bot)
                 guarded(hushBot, bot)
             end
             local mind = bot.LocalAIController
             -- In a match nobody fights before everybody has arrived.
             local waiting = released and not started
-            if valid(mind) and valid(mind.BehaviorTree) and not hunters[i] and not waiting then
+            if valid(mind) and valid(mind.BehaviorTree) and not hunters[i] and not brawlers[i] and not waiting then
                 skills[i] = skills[i] or any(DIFFICULTIES[difficulty])
                 mind.BotDifficulty = skills[i]
                 local running = mind:RunBehaviorTree(mind.BehaviorTree)
@@ -826,12 +911,14 @@ local function hunt(i, hunter)
     local mind = UEHelpers.GetGameInstance().LocalPlayers[i].PlayerController.LocalAIController
     if not valid(mind) then hunters[i] = nil return end
     local feeding = prey and prey:IsGettingDiablerized()
-    if feeding and not hunter.feeding then
+    -- When somebody else got there first, there is nothing left to wait for.
+    local late = feeding and not hunter.bit
+    if feeding and not late and not hunter.feeding then
         hunter.feeding = true
         log("bot " .. i .. " feeds on player " .. hunter.prey)
     end
     -- Whoever is shot on the way goes back to fighting.
-    if not bot or bot.bIsDowned or not prey or not prey.bIsDowned
+    if late or not bot or bot.bIsDowned or not prey or not prey.bIsDowned
         or not feeding and (os.time() - hunter.since > HUNT_LIMIT or shot(bot, hunter)) then
         log("bot " .. i .. (prey and " gave up on player " or " finished player ") .. hunter.prey)
         spared[hunter.prey], hunters[i] = os.time() + HUNT_LIMIT, nil
@@ -841,7 +928,51 @@ local function hunt(i, hunter)
             mind:MoveToActor(prey, 5, true, true, true, nil, true)
         else
             mind:StopMovement()
+            hunter.bit = true
             mind.InteractionControllerComponent:Server_StartDiablerize(prey)
+        end
+    end
+end
+
+-- The game's own bots stand still while the magazine is empty. With somebody close by, these
+-- put the gun away and use their fists, and take it back once there is nobody left to hit.
+local function fistFight(i, seat, body, mind)
+    local fight = brawlers[i]
+    local foe = fight and fight.foe or mind.Blackboard:GetValueAsObject(FName("LureTarget"))
+    local distance = foe and valid(foe) and foe.bIsDowned == false and not foe:IsDead()
+        and reach(body:K2_GetActorLocation(), foe:K2_GetActorLocation()) or math.huge
+    if not fight then
+        if distance > BRAWL_REACH then return end
+        brawlers[i] = { foe = foe, since = os.time() }
+        mind.BrainComponent:StopLogic("fists")
+        seat:AttackRelease()
+        seat:EquipWeaponForSlot(3, true, true)
+        mind:K2_SetFocus(foe)
+        log("bot " .. i .. " fights with its fists")
+    elseif distance > BRAWL_END or os.time() - fight.since > BRAWL_LIMIT then
+        brawlers[i] = nil
+        seat:AttackRelease()
+        seat:EquipWeaponForSlot(0, true, true)
+        log("bot " .. i .. " goes back to its gun")
+        return
+    end
+    mind:MoveToActor(foe, 5, true, true, true, nil, true)
+    if distance < FIST_REACH then
+        seat:AttackRelease()  -- each blow is one press of the button
+        seat:StartAttackMouse()
+    end
+end
+
+local function brawl()
+    if not (firstBot and started) or ended then return end
+    local players = UEHelpers.GetGameInstance().LocalPlayers
+    for i = firstBot, #players do
+        local body, seat = armed[i] and awake[i] and not hunters[i] and bodyOf(i), players[i].PlayerController
+        local mind = body and seat.LocalAIController
+        if not (mind and valid(mind) and valid(mind.Blackboard)) or body.bIsDowned then
+            brawlers[i] = nil
+        elseif brawlers[i] or not (body.RangedWeaponComponent:HasAmmo() or body.RangedWeaponComponent:IsInReload()) then
+            guarded(fistFight, i, seat, body, mind)
         end
     end
 end
@@ -862,7 +993,7 @@ local function finishDowned()
         if prey and prey.bIsDowned and not prey:IsGettingDiablerized() then
             local best, distance = nil, HUNT_RANGE
             for j = firstBot, #players do
-                local bot = j ~= i and awake[j] and not hunters[j] and bodyOf(j)
+                local bot = j ~= i and awake[j] and not hunters[j] and not brawlers[j] and bodyOf(j)
                 if bot and not bot.bIsDowned and not fighting(j) then
                     local away = reach(bot:K2_GetActorLocation(), prey:K2_GetActorLocation())
                     if away < distance then best, distance = j, away end
@@ -889,7 +1020,7 @@ local function answerHunt()
         if prey and not prey.bIsDowned and (coming[i] or 0) < CHASERS and bloodHunted(i) then
             local best, distance = nil, CHASE_RANGE
             for j = firstBot, #players do
-                local bot = j ~= i and awake[j] and not hunters[j] and bodyOf(j)
+                local bot = j ~= i and awake[j] and not hunters[j] and not brawlers[j] and bodyOf(j)
                 if bot and not bot.bIsDowned and not fighting(j) then
                     local away = reach(bot:K2_GetActorLocation(), prey:K2_GetActorLocation())
                     if away > CHASE_REACH and away < distance then best, distance = j, away end
@@ -974,9 +1105,17 @@ local function showGasTime()
     end
     for _, notice in ipairs(FindAllOf("TBP_UI_GasPrompt_C") or {}) do
         if valid(notice) and notice:IsVisible() and valid(notice.Sub_Text) then
-            local left = math.ceil(math.max(0, gas:GetTimeSecondsUntilCurrentWaveBegins()))
-            local text, found = notice.Sub_Text:GetText():ToString():gsub("%d+", tostring(left), 1)
-            if found > 0 then notice.Sub_Text:SetText(FText(text)) end
+            -- The notice writes its 00 again in every frame. It is given a text nobody sees to
+            -- write on, and the one on the screen stays with the mod.
+            local id = notice:GetAddress()
+            local shown = noticeTexts[id]
+            if not (shown and valid(shown.text)) then
+                shown = { text = notice.Sub_Text, words = notice.Sub_Text:GetText():ToString() }
+                noticeTexts[id] = shown
+                notice.Sub_Text = StaticConstructObject(StaticFindObject("/Script/UMG.TextBlock"), notice)
+            end
+            local left = math.floor(math.max(0, gas:GetTimeSecondsUntilCurrentWaveBegins()))  -- as the clock does
+            shown.text:SetText(FText((shown.words:gsub("%d+", ("%02d"):format(left), 1))))
         end
     end
 end
@@ -1130,10 +1269,10 @@ local function step()
     if map ~= lastMap then
         lastMap, since, botsAdded = map, os.time(), false
         firstBot, placed, awake, armed, still = nil, {}, {}, {}, {}
-        skills, queued, hunters, spared = {}, 0, {}, {}
+        skills, queued, hunters, spared, clans, brawlers = {}, 0, {}, {}, {}, {}
         started, ended, places, lostAt, haven, inGas, taken = nil, false, nil, nil, nil, {}, {}
         lives, fallen, kills, safeUntil, landing = {}, {}, 0, nil, nil
-        arrivedAt, released, ownGas, searching, hubDressed = nil, false, false, false, false
+        arrivedAt, released, ownGas, searching, hubDressed, queueTicks, readyHeard = nil, false, false, false, false, nil, false
         log("map: " .. map)
     end
     guarded(enterCity)
@@ -1149,7 +1288,6 @@ local function step()
     end
     if hubIncomplete and onOwnMap() then openMap("hub") end
     travel()
-    guarded(fixPauseMenu)
     guarded(hideObjectives)
     guarded(runHub)
     guarded(spawnBots)
@@ -1169,6 +1307,11 @@ end
 RegisterHook(PICK_MODE, function(_, id)
     chosenMode = id:get():ToString()
     log("mode chosen: " .. chosenMode)
+    modeToTell = true
+    -- Choosing only chooses: the match starts with the ready key.
+    for _, screen in ipairs(FindAllOf("TBP_UI_GameModeSelection_C") or {}) do
+        if valid(screen) then screen.bShouldStartQueue = false end
+    end
 end)
 every(INTERVAL_MS, step)
 RegisterInitGameStatePreHook(function() guarded(chooseGas) end)
@@ -1178,6 +1321,10 @@ every(HUNT_MS, finishDowned)
 every(HUNT_MS, answerHunt)
 every(NOTICE_MS, showGasTime)
 every(NOTICE_MS, land)
+every(NOTICE_MS, fixPauseMenu)
+every(NOTICE_MS, tellMode)
+every(NOTICE_MS, queueUp)
+every(HUNT_MS, brawl)
 every(SOLDIER_MS, soldiersFire)
 
 local function bind(key, callback, ...)

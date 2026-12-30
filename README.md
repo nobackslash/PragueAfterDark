@@ -8,27 +8,48 @@ A fan project to play **Vampire: The Masquerade - Bloodhunt** offline with real 
 
 The official servers shut down on April 28, 2026. The idea is a local server that takes over their role.
 
-> **Work in progress.** The game opens offline, and the tutorial, the hub and the arena load, and the arena and Prague have bots that fight. The hub has its original menus, and its play button opens a match in Prague. XP and saving do not work in the game yet.
+> **Work in progress.** Matches in Prague can be played from start to finish against bots. XP, levels and the battle pass are not connected to the game yet.
 
 ## Status
 
-| Part | Status |
-|---|---|
-| New account, XP, levels and saving | Done, not tested in the game |
-| XP curve | Approximation based on player reports |
-| Answers to the game (login, configuration, characters) | Partly tested: the game accepts the first ones |
-| Mod that leads to the tutorial, the hub and the arena | Works in the game |
-| Bots in the arena | Work: they walk, run and shoot at each other and at you |
-| Hub menus | The original ones open; several still have no content (shop, season, challenges) |
-| Matchmaking button | Works: the hub's Q opens Prague with bots |
-| Game mode screen | Blood Hunt (solo, with one respawn) and Ranked (solo, no respawn, no ranking kept) can be played; trios, duos and team deathmatch are shown locked, as coming soon |
-| Installer (UE4SS and game configuration) | Works; undo tested only on an install without playing |
-| End-of-match report (mod) | To do |
-| Cosmetics | The server gives all 2,031 of them (outfits, hair, tattoos, emotes, cards) and the game accepts them; your looks are saved, come back after a restart and show in the match (in the wardrobe, click a piece twice to equip it). Pieces are limited by clan and body type, as in the original |
-| Season, battle pass and shop | To do |
-| Steam achievements | Under investigation |
-| Prague with bots | Opens on a random street with 39 bots of mixed skill, 40 players as in real matches, that fight and finish who they down, civilians to feed on and soldiers. The original red gas closes the city in five waves. The last one standing wins; then come the summary of the match and the hub. |
-| Battle royale rules | Under investigation |
+✅ works, seen in the game · 🧪 done, tested only outside the game · 🚧 in development · 📋 planned
+
+### What already works
+
+| Part | Status | Details |
+|---|:---:|---|
+| Game opens offline | ✅ | Its own login, without anti-cheat or internet |
+| Installer (`pad.py`) | ✅ | Installs with a backup; undoing was only tested on an install nobody played on |
+| Tutorial, Elysium and arena | ✅ | All three load |
+| Cosmetics | ✅ | Looks are saved and show in the match; pieces are limited by clan and body type, as in the original |
+| Mode screen | ✅ | Blood Hunt (solo, one respawn) and Ranked (solo, no respawn, no ranking kept) |
+| Match found countdown | ✅ | Q announces the match and counts 3, 2, 1; Q again gives up |
+| Prague with 40 players | ✅ | You and 39 bots of mixed skill, civilians to feed on and soldiers |
+| Red gas | ✅ | The original gas closes the city in five waves, with clock and notices |
+| Clan powers | ✅ | Unlocked for you; each bot draws a clan, an archetype and an outfit |
+| Bot fights | ✅ | They shoot, diablerize and answer the blood hunt; without bullets they use their fists (damage of the fists not confirmed yet) |
+| Victory, defeat and return | ✅ | The original screens, then the Elysium |
+| Pause menu in the match | ✅ | Opens with ESC; leaving the match through it was not tested |
+| Kill counter | 🧪 | Only tested outside the game |
+| Accounts, XP and levels in the server | 🧪 | Not connected to matches yet; the XP curve is an approximation |
+
+### Roadmap
+
+| Part | Status | Details |
+|---|:---:|---|
+| Match summary | 🚧 | The original cards with your real numbers, averages and records |
+| XP at the end of the match | 🚧 | Player and archetype levels, with the reason for each gain |
+| Launcher | 🚧 | Not released yet: one program to install, play and uninstall, without needing Python |
+| Match opening | 📋 | Pick the area on the map and the archetype, then the original entrance and countdown |
+| Battle passes | 📋 | One at a time, from first to last, unlocking cosmetics by playing |
+| Challenges and rewards | 📋 | The Elysium panel and the new rewards screen |
+| Elysium characters | 📋 | People to talk to and their missions |
+| Spectator screen | 📋 | Watch the rest of the match |
+| Bots that flee the gas | 📋 | Today they keep fighting inside it |
+| Full match HUD | 📋 | Kill feed, blood resonance, chests and the most wanted player |
+| Steam achievements | 📋 | Check that all 35 can be earned by playing offline |
+| Trios, duos and team deathmatch | 📋 | Shown locked, as coming soon |
+| Play with friends | 📋 | Over a local network, much later |
 
 The plan and the findings are in [docs/PLAN.md](docs/PLAN.md).
 
@@ -36,11 +57,9 @@ The plan and the findings are in [docs/PLAN.md](docs/PLAN.md).
 
 - Windows 10 or 11
 - Python 3.9 or newer, no extra packages
-- Bloodhunt installed through Steam (only needed once the project connects to the game)
+- Bloodhunt installed through Steam and closed while you install
 
 ## How to use
-
-For now you can run and test the server on its own.
 
 1. Download this repository:
 
@@ -48,20 +67,13 @@ For now you can run and test the server on its own.
    git clone https://github.com/nobackslash/PragueAfterDark
    ```
 
-2. Inside the project folder, start the server. It only accepts connections from this computer:
+2. Inside the project folder, install it into the game:
 
    ```powershell
-   python server/server.py
+   python pad.py install
    ```
 
-3. In another terminal, simulate a match and look at the profile:
-
-   ```powershell
-   Invoke-RestMethod http://127.0.0.1:8080/local/match -Method Post -ContentType application/json -Body '{"id":"test-1","seconds":600,"kills":3}'
-   ```
-   ```powershell
-   Invoke-RestMethod http://127.0.0.1:8080/local/profile
-   ```
+3. Double-click `play.bat`. In the Elysium, press E to choose the mode and Q to play.
 
 Progress is saved in `server/data/progress.db`. To start over, stop the server and delete that file. Delete it after simulating matches too: do not use a simulated level with the game and Steam open, because that could unlock real achievements.
 
@@ -69,7 +81,7 @@ To move your progress to another computer, stop the server and copy that same fi
 
 `server/data/requests.log` records the game's requests and may contain account data. Review it before sharing.
 
-### Installer (experimental)
+### Installer
 
 Close the game before using it.
 
