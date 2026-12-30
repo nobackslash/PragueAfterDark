@@ -5,6 +5,7 @@ local map, commands, tutorials, bots = "World /Game/ML_Boot", {}, 0, 0
 local now, loops, keys, queue, logs = 1000, {}, {}, {}, {}
 local function obj(t) t = t or {}; t.IsValid = function() return true end; return t end
 local null = { IsValid = function() return false end }
+local covers, screen = 0, null  -- the game's loading screen
 local viewport = obj { MaxSplitscreenPlayers = 4 }
 local controller = obj { Pawn = null }
 local game = obj { LaunchTutorialNative = function() tutorials = tutorials + 1 end, LocalPlayers = {} }
@@ -94,6 +95,14 @@ local movies = {
 local starts = {}
 local counter = obj { visible = 0, IsInViewport = function() return true end, GetVisibility = function(self) return self.visible end, SetVisibility = function(self, v) self.visible = v end }
 local searches = {}
+game.GetCurrentLoadingScreen = function() return screen end
+game.GetLoadingScreenAssets = function()
+    return { LoadingScreenAssets = { ForEach = function(_, f) f({ get = function() return "tutorial mode" end }) end } }
+end
+game.CreateLoadingScreenForGameMode = function(_, name, fade)
+    assert(name == "tutorial mode" and fade == 0); covers = covers + 1
+    screen = obj { FadeOut = function() screen = null end }
+end
 game.FindMatch = function(_, id, index) searches[#searches + 1] = id .. index end
 for i, x in ipairs({ 9000, 1000, 5000 }) do
     starts[i] = obj { K2_GetActorLocation = function() return { X = x, Y = 0, Z = 50 } end }
@@ -210,6 +219,7 @@ assert(#outfits == 5, "must dress each bot once")
 for i = 2, 6 do
     local bot = game.LocalPlayers[i].PlayerController
     assert(bot.TargetDownedAudioEvent == silence and bot.DeathNotifierAkAudioEvent == silence, "must hush the notices of the bots")
+    assert(bot.Pawn.HitEnemyAudioEvent == silence and bot.Pawn.HalfHealthBreakAudioEvent == silence, "must hush the hits of the bots")
 end
 local looks = require("looks")
 for _, look in ipairs(outfits) do
@@ -243,12 +253,12 @@ controller.Pawn = carrier {
     K2_GetActorLocation = function() return { X = here, Y = 0, Z = 50 } end,
     K2_TeleportTo = function(_, spot) here = spot.X; return true end,
 }
-steps(3); assert(here == 0 and unlocked == 0, "must wait for the movie in Prague")
+steps(3); assert(here == 0 and unlocked == 0, "must wait for the movie in Prague"); assert(covers == 1 and screen ~= null, "must keep the loading screen in Prague")
 local destroyed = 0
 state.HolyIncense = obj { K2_DestroyActor = function() destroyed = destroyed + 1 end }
 playing, places = true, {}; steps(1); assert(skipped == 2)
-steps(2); assert(here >= 1000 and unlocked == 0 and bots == 10, "must reach the city before the release")
-steps(20); assert(unlocked == 1 and bots == 30, "must release the player once and then add bots")
+steps(2); assert(here >= 1000 and unlocked == 0 and bots == 10, "must reach the city before the release"); assert(screen ~= null, "must not show the fall")
+steps(20); assert(unlocked == 1 and bots == 30, "must release the player once and then add bots"); assert(screen == null and covers == 1, "must take the loading screen away")
 assert(levels() == "easy medium hard", "bots must differ in difficulty")
 assert(gifts == 1, "must not give a gun to who has one")
 assert(not places[here] and next(places), "bots must take other birthplaces")

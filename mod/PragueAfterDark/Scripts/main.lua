@@ -10,6 +10,7 @@ local looks = require("looks")
 local INTERVAL_MS = 2000
 local MOVIE_MS = 250      -- how often to look for the opening movie
 local SPAWN_WAIT = 6     -- seconds in the arena before adding bots
+local COVER_LIMIT = 60   -- seconds after which the loading screen leaves even if something failed
 local CITY_WAIT = 8      -- seconds for the streets around the player to load in Prague
 local BOTS = 5           -- how many each press of F2 and the arena add
 local CITY_BOTS = 20     -- how many a match in Prague has
@@ -34,6 +35,8 @@ local GAME_MODE, GAME_MODE_INDEX = "br_solo", 0  -- the one the server offers
 local HUB_MODE = "/Game/GameBlueprints/Elysium/TBP_ElysiumGameMode.Default__TBP_ElysiumGameMode_C"
 local PARTS = { "HUDClass", "PlayerControllerClass", "PlayerStateClass", "GameStateClass", "DefaultPawnClass" }
 local PAUSE_MENU = "/Game/UI/Widgets/Match/TBP_UI_MatchMenu.TBP_UI_MatchMenu_C:Set Button Visibility and Usability"
+-- Kept by the body of who shoots and played only for them.
+local HIT_SOUNDS = { "HitEnemyAudioEvent", "HitEnemyHeadAudioEvent", "ExtraHealthHitAudioEvent", "VentrueClanBuffHitAudioEvent", "HalfHealthBreakAudioEvent" }
 local MAPS = {
     -- The hub's own game mode only accepts players who connect over the network; for a
     -- local player it closes the game ("Couldn't spawn player"). The tutorial mode works.
@@ -54,6 +57,7 @@ local ownMap = nil       -- last map this mod opened; the real tutorial is not o
 local movieSkipped = false
 local arrivedAt = nil    -- when the player was taken to a street in Prague
 local ownGas = false     -- this map already has our red gas
+local covered = nil      -- when our loading screen was asked for, to hide the arrival in Prague
 local released = false   -- the player can move in Prague
 local difficulty = 1       -- position in DIFFICULTIES
 local skills = {}          -- the difficulty each bot drew
@@ -309,7 +313,26 @@ end
 -- The tutorial mode plays its opening movie on every map. This ends it the way the game's
 -- own skip key does, so the mode goes on normally. The real tutorial keeps its movie. In the
 -- hub it plays once more after the title screen; other videos, such as the menus', stay.
+-- The game takes its loading screen away long before the player can move in Prague, so
+-- another one stays over the sewer, the fall and the default clothes until then.
+local function coverArrival()
+    if not onOwnMap() or not ownMap:find("prague", 1, true) or currentMap() ~= lastMap then return end
+    local game = UEHelpers.GetGameInstance()
+    local screen = game:GetCurrentLoadingScreen()
+    if released or os.time() - since > COVER_LIMIT then
+        if covered and valid(screen) then screen:FadeOut() end
+        covered = nil
+    elseif not valid(screen) and os.time() - (covered or 0) >= 2 then  -- it takes a moment to appear
+        local mode
+        game:GetLoadingScreenAssets().LoadingScreenAssets:ForEach(function(key) mode = mode or key:get() end)
+        log("loading screen kept")
+        covered = os.time()
+        game:CreateLoadingScreenForGameMode(mode, 0)
+    end
+end
+
 local function skipMovie()
+    guarded(coverArrival)
     if not onOwnMap() then return end
     for _, movie in ipairs(FindAllOf("TBP_UI_MoviePlayer_C") or {}) do
         if valid(movie) and movie:IsInViewport() and movie.AnimaticPlayer:IsPlaying()
@@ -364,12 +387,13 @@ local function dressBot(i, bot)
     log(string.format("bot %d dressed: outfit %016X", i, appearance.PersistentAppearance.OutfitId))
 end
 
--- The notices of who a player downed and who died sound for every local player, so those of the
--- bots were heard here too. The game's own silent event takes their place.
+-- What a player hears when they hit or down somebody, or when they die, sounds for every local
+-- player, so that of the bots was heard here too. The game's own silent event takes its place.
 local function hushBot(bot)
     local silence = bot.PlayerDownedAudioEvent
     if not (valid(silence) and silence:GetFullName():find("test_silence", 1, true)) then return end
     bot.TargetDownedAudioEvent, bot.DeathNotifierAkAudioEvent = silence, silence
+    for _, sound in ipairs(HIT_SOUNDS) do bot.Pawn[sound] = silence end
 end
 
 -- Bots also draw it: unarmed bots only run away.

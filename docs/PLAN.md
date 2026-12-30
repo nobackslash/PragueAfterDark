@@ -24,8 +24,8 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - [x] Prague with bots
 - [ ] Battle royale rules: survivors, closing gas, end of match, civilians and soldiers
 - [x] 20 bots in Prague, two per step, each with its own difficulty (0.3, 0.6 or 1). Measured on the owner's computer: about 60 to 70 frames per second with the 20 bots, 103 without any
-- [ ] Hush the downed and death notices of the bots, which also sounded for the player. The two notices kept by the player's controller were replaced by the game's own silent event, but the owner still hears the bots: another sound is to blame
-- [ ] Keep the loading screen until the player can move in Prague: today the body hangs in the air for some seconds, wearing the default clothes
+- [ ] Hush the downed and death notices of the bots, which also sounded for the player. The two notices kept by the player's controller were replaced by the game's own silent event, but the owner still heard the bots. The sounds of hitting somebody belong to the body of who shoots and play for any local player (`0x14129a62a`), so those of the bots are now silent too; still to hear in the game
+- [x] Keep the loading screen until the player can move in Prague. The body hung in the air for some seconds, wearing the default clothes; the mod now asks for the game's own loading screen again (`CreateLoadingScreenForGameMode`) and fades it when the player is released. Seen in the game
 - [x] Open the hub already wearing the saved looks: after a restart the body kept the default ones, although matches showed the right ones. Fixed as in matches and seen in the game after a restart
 - [x] Give each bot random looks, so they pass for players (`looks.lua` lists the pieces that fit each clan and body); the owner saw it in the game. The red shirt is the single look of the tutorial mode (`BotAppearance`)
 - [ ] Show the right options in the pause menu: hub and matches run on the tutorial mode, so it offered to leave the tutorial. The hub's menu is right in the game; still to see the match's, above all whether its own "leave" button returns to the hub offline
