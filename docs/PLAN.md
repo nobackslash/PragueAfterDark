@@ -28,8 +28,9 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 **Tested in the game (2026-12-30)**
 - The game opens without anti-cheat, plays the tutorial, and loads the hub and the arena.
 - It asks our server for the regions, the client version and the login queue. Then the mod opened the hub, which may have cut the login short. No player data was requested, so the level does not reach the game yet.
-- The arena opens empty: bots are extra local players and must be created by a separate call. `Server_SpawnBots` cannot be used: in the released executable its validation always refuses. `SpawnTutorialBot`, on the tutorial game mode the arena already uses, reaches the same code without that check. The mod now calls it, moves the bots near the player and removes them before changing maps (not tested in the game yet).
-- Prague (F3) closed the game with the same "Couldn't spawn player" as the hub. It now opens with `?game=Tutorial` too (not tested yet).
+- The arena opens empty: bots are extra local players and must be created by a separate call. `Server_SpawnBots` cannot be used: in the released executable its validation always refuses. `SpawnTutorialBot`, on the tutorial game mode the arena already uses, reaches the same code without that check. The mod now calls it, moves the bots near the player and removes them before changing maps. This works in the game: 5 bots appear.
+- The bots stood still. In the game's memory, bots of the tutorial mode run the behavior `B_Tutorial_AIPlayer_Dumb`, while their AI controller keeps the match behavior, `B_AIPlayer`, in `BehaviorTree`. The mod now starts that one with `RunBehaviorTree` (not tested in the game yet).
+- Prague (F3) closed the game with the same "Couldn't spawn player" as the hub. With `?game=Tutorial` it opens, and the game starts its own tutorial there.
 - The game also has the options `EnableBotsAsClients=N`, `BotsIgnorePlayer=` and `OnlyBotsAliveEndsMatch=`, read by its battle royale game mode.
 - After the login the game now goes to the hub by itself. This works in the game.
 

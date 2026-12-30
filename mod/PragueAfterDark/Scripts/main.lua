@@ -23,7 +23,9 @@ local MAPS = {
 local lastMap = nil
 local since = 0          -- when the current map was first seen
 local botsAdded = false
-local placed = 1         -- local players already in place; the first is the person playing
+local firstBot = nil     -- position of our first bot among the local players
+local placed = 0         -- position of the last bot already put near the player
+local awake = {}         -- bots whose behavior was logged
 local waiting = false    -- a step is queued; do not pile up more while the game loads
 
 local function log(text) print("[PragueAfterDark] " .. text .. "\n") end
@@ -81,24 +83,39 @@ local function addBots()
     local viewport = players[1].ViewportClient
     if valid(viewport) then viewport.MaxSplitscreenPlayers = MAX_PLAYERS end
     local before = #players
+    firstBot = firstBot or before + 1
     for _ = 1, BOTS do mode:SpawnTutorialBot() end
     log("local players: " .. before .. " -> " .. #UEHelpers.GetGameInstance().LocalPlayers)
     return true
 end
 
--- Puts each new bot in a circle around the player, once its body exists.
-local function placeBots()
-    local game = UEHelpers.GetGameInstance()
-    if not valid(game) or #game.LocalPlayers <= placed then return end
-    local player = human()
+-- Puts each new bot in a circle around the player, once its body exists, and keeps it
+-- fighting: the tutorial mode gives bots a behavior that stands still, and the one real
+-- matches use is stored in their controller. Asking for the current behavior does nothing.
+-- Bots created by the game's own tutorial are left alone.
+local function guideBots()
+    if not firstBot then return end
+    local game, player = UEHelpers.GetGameInstance(), human()
     if not (player and valid(player.Pawn)) then return end
-    local bot = game.LocalPlayers[placed + 1].PlayerController
-    if not (valid(bot) and valid(bot.Pawn)) then return end
-    local center, angle = player.Pawn:K2_GetActorLocation(), placed * 2 * math.pi / BOTS
-    local spot = { X = center.X + DISTANCE * math.cos(angle), Y = center.Y + DISTANCE * math.sin(angle), Z = center.Z + 100 }
-    local moved = bot.Pawn:K2_TeleportTo(spot, { Pitch = 0, Yaw = 0, Roll = 0 })
-    log("bot " .. placed .. " placed near the player: " .. tostring(moved))
-    placed = placed + 1
+    for i = firstBot, #game.LocalPlayers do
+        local bot = game.LocalPlayers[i].PlayerController
+        if valid(bot) and valid(bot.Pawn) then
+            if i > placed then
+                local center, angle = player.Pawn:K2_GetActorLocation(), i * 2 * math.pi / BOTS
+                local spot = { X = center.X + DISTANCE * math.cos(angle), Y = center.Y + DISTANCE * math.sin(angle), Z = center.Z + 100 }
+                bot.Pawn:K2_TeleportTo(spot, { Pitch = 0, Yaw = 0, Roll = 0 })
+                placed = i
+            end
+            local mind = bot.LocalAIController
+            if valid(mind) and valid(mind.BehaviorTree) then
+                local running = mind:RunBehaviorTree(mind.BehaviorTree)
+                if not awake[i] then
+                    awake[i] = true
+                    log("bot " .. i .. " behavior: " .. mind.BehaviorTree:GetFullName() .. " " .. tostring(running))
+                end
+            end
+        end
+    end
 end
 
 local function startTutorial()
@@ -120,7 +137,8 @@ end
 local function step()
     local map = currentMap()
     if map ~= lastMap then
-        lastMap, since, botsAdded, placed = map, os.time(), false, 1
+        lastMap, since, botsAdded = map, os.time(), false
+        firstBot, placed, awake = nil, 0, {}
         log("map: " .. map)
     end
     if not botsAdded and os.time() - since >= SPAWN_WAIT and map:find("gym_botarena", 1, true) then
@@ -128,7 +146,7 @@ local function step()
         botsAdded = addBots()
     end
     travel()
-    placeBots()
+    guideBots()
 end
 
 local function guarded(callback, ...)

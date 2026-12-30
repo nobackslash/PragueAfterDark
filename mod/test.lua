@@ -8,14 +8,20 @@ local viewport = obj { MaxSplitscreenPlayers = 4 }
 local controller = obj { Pawn = null }
 local game = obj { LaunchTutorialNative = function() tutorials = tutorials + 1 end, LocalPlayers = {} }
 
-local moved, removed = 0, 0
+local moved, removed, minds = 0, 0, {}
 local tutorialMode = true
+local fight = obj { GetFullName = function() return "B_AIPlayer" end }
+local function newMind()
+    local mind = obj { BehaviorTree = fight, RunBehaviorTree = function(self, tree) self.running = tree; return true end }
+    minds[#minds + 1] = mind
+    return mind
+end
 local mode = obj {
     IsA = function() return tutorialMode end,
     SpawnTutorialBot = function()
         bots = bots + 1
         local pawn = obj { K2_TeleportTo = function(_, spot) assert(spot.X and spot.Z == 100); moved = moved + 1; return true end }
-        game.LocalPlayers[#game.LocalPlayers + 1] = obj { PlayerController = obj { Pawn = pawn } }
+        game.LocalPlayers[#game.LocalPlayers + 1] = obj { PlayerController = obj { Pawn = pawn, LocalAIController = newMind() } }
     end,
 }
 local statics = obj { RemovePlayer = function() removed = removed + 1; table.remove(game.LocalPlayers) end }
@@ -55,10 +61,15 @@ game.LocalPlayers[1] = obj { PlayerController = controller, ViewportClient = vie
 press(5); assert(tutorials == 1)
 press(4); assert(commands[1] == "open /Game/Maps/Elysium/ML_Elysium?game=Tutorial")
 press(1); assert(commands[2] == "open /Game/Maps/BenchmarkLevels/Gym_BotArena?game=Tutorial")
+map = "World /Game/ML_Prague"
+game.LocalPlayers[2] = obj { PlayerController = obj { Pawn = obj(), LocalAIController = newMind() } }
+steps(3); assert(not minds[1].running and moved == 0, "must leave the tutorial's own bots alone")
+game.LocalPlayers[2] = nil; minds = {}
 map = "World /Game/Gym_BotArena"; steps(5); assert(bots == 0, "must wait for the pawn")
 controller.Pawn = obj { K2_GetActorLocation = function() return { X = 0, Y = 0, Z = 0 } end }; steps(9); assert(bots == 5, "must add bots once")
 assert(viewport.MaxSplitscreenPlayers == 32, "must make room for the bots")
 assert(moved == 5, "must place each bot once")
+for _, m in ipairs(minds) do assert(m.running == fight, "must give each bot the fighting behavior") end
 press(2); assert(bots == 10)
 tutorialMode = false; press(2); assert(bots == 10, "other game modes cannot add bots"); tutorialMode = true
 press(3); assert(commands[3] == "open /Game/Generated/WorldStreaming/ML_Prague_Streamed?game=Tutorial")
