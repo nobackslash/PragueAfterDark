@@ -22,6 +22,9 @@ ExecuteInGameThread = function(f) queue[#queue + 1] = f end
 LoopAsync = function(_, f) loop = f end
 RegisterKeyBind = function(k, f) keys[k] = f end
 Key = { F1 = 1, F2 = 2, F3 = 3, F4 = 4, F5 = 5 }
+local travel = nil  -- contents of the request file
+io.open = function() return travel and { read = function() return travel end, close = function() end } end
+os.remove = function() travel = nil end
 dofile(folder .. "/PragueAfterDark/Scripts/main.lua")
 
 local function flush() local q = queue; queue = {}; for _, f in ipairs(q) do f() end end
@@ -40,5 +43,10 @@ map = "World /Game/Gym_BotArena"; steps(5); assert(bots == 0, "must wait for the
 controller.Pawn = obj(); steps(5); assert(bots == 5, "must add bots once")
 press(2); assert(bots == 10)
 press(3); assert(commands[3] == "open /Game/Generated/WorldStreaming/ML_Prague_Streamed")
+game.LocalPlayers[1] = nil; travel = "elysium"; steps(2)
+assert(travel and #commands == 3, "must keep the request until the player exists")
+game.LocalPlayers[1] = obj { PlayerController = controller }; steps(3)
+assert(not travel and #commands == 4 and commands[4] == "open /Game/Maps/Elysium/ML_Elysium", "must travel once")
+travel = "quit"; steps(1); assert(not travel and #commands == 4, "must ignore unknown maps")
 for _, l in ipairs(logs) do assert(not l:find("error"), l) end
 io.write("mod: ok\n")

@@ -15,7 +15,8 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - [x] Installer that backs up what it changes and can undo it
 - [x] First test with the game: tutorial, hub and arena load
 - [ ] Bots in the arena
-- [ ] Let the game finish its own login, then find what the matchmaking button needs
+- [x] Let the game finish its own login
+- [ ] Open the hub and matches when the game asks for them (matchmaking button)
 - [ ] Check whether achievements unlock on their own
 - [ ] Report the end of a match to the server
 - [ ] Items, characters, archetypes and season
@@ -34,7 +35,9 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - The game has an option, `-DisableSharkmobAccounts`, that turns that account off. With it, the game skips the account form and shows a "development login" screen with one button. That button asks for `/playerdata/tickets`.
 - The button first failed with "Internal error" because our ticket had the wrong fields. The replies for ticket, player, characters, season and game modes now follow the formats in the executable. The ticket is now accepted.
 - The next request, `/playerdata/player`, still gave "Internal error": `CardData` must be JSON text. Fixed and accepted by the game.
-- The game then crashed reading the characters: `CharacterAppearance` must hold a `PersistentAppearance` object, because the game uses an unset pointer when it is missing. Fixed, not tested in the game yet.
+- The game then crashed reading the characters: `CharacterAppearance` must hold a `PersistentAppearance` object, because the game uses an unset pointer when it is missing. Fixed: the login now completes.
+- The game then opens a WebSocket at `/push/ws`. When refused, it shows a network error (`SRV:00000000`). It sends `GameClientRegisterReq` and expects `RegisterRsp`, then sends `GameClientHeartbeatReq` (`server/push.py`; not tested in the game yet).
+- At the same time it asks for a place with `/session/sessions/placements`. `partysession` is the hub. The real answer is a `Matched` push with the address of a match server, which does not exist offline, so our server leaves the map's name in a temporary file and the mod opens it (not tested in the game yet).
 
 Everything below comes from reading the game files. It shows what exists, not that it works.
 

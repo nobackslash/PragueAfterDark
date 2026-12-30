@@ -230,6 +230,10 @@ def _route(path, query, profile):
         return season()
     if c.startswith("/loginqueue/"):
         return ok(Token=TOKEN, EstimatedTimeInSeconds=0)
+    if c == "/matchmakingData/token":
+        return ok(MatchmakingDataToken=TOKEN)
+    if c in ("/session/sessions/placements", "/session/sessions/placements/cancel"):
+        return ok()  # server.py passes the request on to the mod
     if c.startswith("/session/regions/"):
         return regions()
     if c.startswith("/config/configuration/gamemodes"):

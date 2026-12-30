@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import socket
 import tempfile
 import threading
@@ -7,7 +8,9 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from pathlib import Path
 
+import push
 import qos
 import texts
 from profiles import level_from_xp, match_xp, xp_to_next
@@ -23,7 +26,8 @@ class ServerTest(unittest.TestCase):
         self.addCleanup(lambda: self.stop())
 
     def start(self):
-        self.srv = Server(0, self.tmp.name)
+        self.travel = Path(self.tmp.name) / "travel.txt"
+        self.srv = Server(0, self.tmp.name, self.travel)
         threading.Thread(target=self.srv.serve_forever, args=(0.01,), daemon=True).start()
 
     def stop(self):
@@ -105,6 +109,45 @@ class ServerTest(unittest.TestCase):
                          [f"ETigerPowerKitType::{name}" for name in ARCHETYPES])
         for c in found:  # the game crashes without it
             self.assertIsInstance(c["CharacterAppearance"]["PersistentAppearance"], dict)
+
+    def test_push_channel(self):
+        self.assertEqual(push.accept_key("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")
+        with socket.create_connection(("127.0.0.1", self.srv.server_port), 5) as c:
+            stream = c.makefile("rb")
+            self.addCleanup(stream.close)
+
+            def send(kind, data):
+                mask = os.urandom(4)
+                c.sendall(bytes((0x80 | kind, 0x80 | len(data))) + mask
+                          + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+
+            def receive():
+                kind, size = stream.read(2)
+                return kind & 15, stream.read(size)
+
+            c.sendall(b"GET /push/ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                      b"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n")
+            self.assertIn(b" 101 ", stream.readline())
+            while stream.readline() != b"\r\n":
+                pass
+            self.assertEqual(receive(), (1, b'{"MsgType": "Hello"}'))
+            send(1, b'{"MsgType": "GameClientRegisterReq", "Ticket": "x"}')
+            self.assertEqual(receive(), (1, b'{"MsgType": "RegisterRsp"}'))
+            send(1, b"not json")
+            send(1, b'{"MsgType": "GameClientHeartbeatReq"}')
+            self.assertEqual(receive(), (1, b'{"MsgType": "Heartbeat"}'))
+            send(9, b"hi")
+            self.assertEqual(receive(), (10, b"hi"))
+            send(8, b"\x03\xe8")
+            self.assertEqual(receive(), (8, b"\x03\xe8"))
+
+    def test_matchmaking_asks_the_mod_to_travel(self):
+        place = "/session/sessions/placements"
+        for kind, expected in (("partysession", "elysium"), ("gamesession", "arena")):
+            self.assertTrue(self.request(place, {"sESSIONTYPE": kind, "matchRequestId": 1})[1]["Ok"])
+            self.assertEqual(self.travel.read_text(), expected)
+        self.request(place + "/cancel", {"matchRequestId": 1})
+        self.assertFalse(self.travel.exists())
 
     def test_ticket_is_complete(self):
         r = self.request("/playerdata/tickets", {"devPlayerName": "x"})[1]

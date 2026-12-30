@@ -11,18 +11,22 @@ Our own routes, for the mod and for testing:
 import json
 import re
 import sys
+import tempfile
 import threading
 import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import push
 import qos
 from profiles import Profiles
 from responses import PLAYER, QOS_PORT, respond
 
 FOLDER = Path(__file__).resolve().parent
 MAX_LOG = 20 * 1024 * 1024
+# The mod reads this file and opens the map: there is no match server to send the game to.
+TRAVEL_FILE = Path(tempfile.gettempdir()) / "PragueAfterDark-travel.txt"
 SECRETS = {"authorization", "cookie"}
 SECRET_VALUES = re.compile(
     r"""((?:password|passwd|pwd|ticket|token|e?mail|account|phone)\w*["']?\s*[=:]\s*["']?)[^"'&,}\s]+""", re.I)
@@ -63,12 +67,31 @@ class Handler(BaseHTTPRequestHandler):
                 return 400, {"error": str(e)}
         if path.startswith("/local/"):
             return 404, {"error": "unknown route"}
+        if self.command == "POST" and path.startswith("/session/sessions/placements"):
+            self.server.travel(None if path.endswith("/cancel") else json.loads(body))
         response, known = respond(path, query, profiles.get(PLAYER))
         if not known:
             self.server.log(f"NO RULE: {self.command} {path}")
         return 200, response
 
+    def open_push_channel(self):
+        self.close_connection = True
+        self.send_response(101)
+        self.send_header("Upgrade", "websocket")
+        self.send_header("Connection", "Upgrade")
+        self.send_header("Sec-WebSocket-Accept", push.accept_key(self.headers["Sec-WebSocket-Key"]))
+        self.end_headers()
+        self.server.log(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} push channel open")
+        try:
+            push.serve(self.rfile, self.wfile.write, lambda text: self.server.log(hide_secrets(text)))
+        except OSError as e:
+            self.server.log(f"PUSH: {e}")
+        self.server.log("push channel closed")
+
     def handle_request(self):
+        if (self.path.partition("?")[0] == "/push/ws" and self.headers.get("Sec-WebSocket-Key")
+                and self.headers.get("Upgrade", "").lower() == "websocket"):
+            return self.open_push_channel()
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         path, _, query = self.path.partition("?")
         try:
@@ -106,12 +129,23 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False  # on Windows, True would let two servers share the port
 
-    def __init__(self, port, data_folder):
+    def __init__(self, port, data_folder, travel_file=TRAVEL_FILE):
+        self.travel_file = Path(travel_file)
         data_folder = Path(data_folder)
         data_folder.mkdir(parents=True, exist_ok=True)
         self.log = Log(data_folder / "requests.log")
         self.profiles = Profiles(data_folder / "progress.db")
         super().__init__(("127.0.0.1", port), Handler)
+        self.travel(None)  # forget a request left by an earlier run
+
+    def travel(self, request):
+        """Ask the mod to open the map for a matchmaking request; None cancels."""
+        if request is None:
+            self.travel_file.unlink(missing_ok=True)
+            return
+        # The game calls the hub a "party session"; anything else is a match.
+        kind = next((v for k, v in request.items() if k.lower() == "sessiontype"), "")
+        self.travel_file.write_text("elysium" if kind == "partysession" else "arena", encoding="ascii")
 
 
 def main():

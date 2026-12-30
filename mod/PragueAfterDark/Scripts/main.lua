@@ -1,6 +1,7 @@
 -- PragueAfterDark: shortcuts to places in the offline game (runs on UE4SS).
 --   F1 bot arena   F2 add bots   F3 Prague (experimental)   F4 hub   F5 tutorial
--- The game is left alone otherwise, so it can log in to the local server by itself.
+-- The game logs in to the local server by itself. When it asks for a place to play,
+-- the server leaves the map's name in TRAVEL_FILE and this mod opens it.
 -- Game functions are only called on the game thread, once per timer step.
 
 local UEHelpers = require("UEHelpers")
@@ -8,7 +9,9 @@ local UEHelpers = require("UEHelpers")
 local INTERVAL_MS = 2000
 local SPAWN_WAIT = 6     -- seconds in the arena before adding bots
 local BOTS = 5
+local TRAVEL_FILE = (os.getenv("TEMP") or ".") .. "\\PragueAfterDark-travel.txt"
 local MAPS = {
+    elysium = "/Game/Maps/Elysium/ML_Elysium",  -- with the map's own game mode
     hub = "/Game/Maps/Elysium/ML_Elysium?game=Tutorial",
     arena = "/Game/Maps/BenchmarkLevels/Gym_BotArena?game=Tutorial",
     prague = "/Game/Generated/WorldStreaming/ML_Prague_Streamed",
@@ -69,6 +72,15 @@ local function startTutorial()
     game:LaunchTutorialNative()
 end
 
+-- The request stays in the file until the map can be opened.
+local function travel()
+    local file = io.open(TRAVEL_FILE, "r")
+    if not file then return end
+    local name = file:read("l")
+    file:close()
+    if not MAPS[name] or openMap(name) then os.remove(TRAVEL_FILE) end
+end
+
 local function step()
     local map = currentMap()
     if map ~= lastMap then
@@ -78,6 +90,7 @@ local function step()
     if not botsAdded and os.time() - since >= SPAWN_WAIT and map:find("gym_botarena", 1, true) then
         botsAdded = addBots()
     end
+    travel()
 end
 
 local function guarded(callback, ...)
