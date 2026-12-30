@@ -28,7 +28,9 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 **Tested in the game (2026-12-30)**
 - The game opens without anti-cheat, plays the tutorial, and loads the hub and the arena.
 - It asks our server for the regions, the client version and the login queue. Then the mod opened the hub, which may have cut the login short. No player data was requested, so the level does not reach the game yet.
-- The arena opens empty: bots must be created by a separate call. The function `Server_SpawnBots` on the player controller is complete in the released executable, and the mod now calls it (not tested yet).
+- The arena opens empty: bots must be created by a separate call. The function `Server_SpawnBots` on the player controller is complete in the released executable, and the mod calls it, but the number of local players stays at 1. Bots are extra local players made by `UTigerPlayerBotsSubsystem`; the game allows 4 local players by default, so the mod now raises that limit. This alone does not explain why not even 3 bots appear. The reason goes to the log category `LogServerBots`, which the game's settings turn off, so `pad.py` now turns it on (`-LogCmds`). Not tested in the game yet.
+- The game also has the options `EnableBotsAsClients=N`, `BotsIgnorePlayer=` and `OnlyBotsAliveEndsMatch=`, read by its battle royale game mode.
+- After the login the game now goes to the hub by itself. This works in the game.
 
 - With `steam_appid.txt` next to it, the executable enters a developer mode and leaves Steam off, so the login stops with a "Steam is not running" message. Its own option `-SetPlatformOSS=steam` turns Steam on and the login goes further.
 - The account screen fails with a network error (curl 35): its login library requires HTTPS with a trusted certificate. Adding ours to the game's `cacert.pem` does not work, because the game checks that file and closes with "cacert.pem contents has been changed". We leave the file alone.

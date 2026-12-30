@@ -31,7 +31,9 @@ EXE = "Tiger-Win64-Shipping.exe"
 # steam_appid.txt puts the game in a developer mode that leaves Steam off; this turns it on.
 # Without Sharkmob accounts the game signs in through Steam. That account service is gone, and
 # its library needs HTTPS certificates the game does not let us add.
-GAME_ARGS = ["-SetPlatformOSS=steam", "-DisableSharkmobAccounts"]
+# The game's settings silence most of its log; the last option brings back the messages on bots.
+GAME_ARGS = ('-SetPlatformOSS=steam -DisableSharkmobAccounts -LogCmds="LogServerBots verbose, '
+             'LogPlayerManagement verbose, LogGameMode verbose, LogGameSession verbose, LogSpawn warning"')
 SERVER = "http://127.0.0.1:8080"
 
 UE4SS_URL = "https://github.com/UE4SS-RE/RE-UE4SS/releases/download/v4.0.0/UE4SS_v4.0.0.zip"
@@ -300,7 +302,7 @@ def play(game):
         else:
             raise Problem("The server did not answer.")
         print("Opening the game. Close it to stop the server.")
-        subprocess.run([str(folder / EXE), *GAME_ARGS], cwd=folder)
+        subprocess.run(f'"{folder / EXE}" {GAME_ARGS}', cwd=folder)
     except KeyboardInterrupt:
         pass
     finally:

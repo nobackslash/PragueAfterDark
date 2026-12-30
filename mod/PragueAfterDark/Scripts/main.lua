@@ -9,6 +9,7 @@ local UEHelpers = require("UEHelpers")
 local INTERVAL_MS = 2000
 local SPAWN_WAIT = 6     -- seconds in the arena before adding bots
 local BOTS = 5
+local MAX_PLAYERS = 32  -- the game allows 4 local players by default, and bots count
 local TRAVEL_FILE = (os.getenv("TEMP") or ".") .. "\\PragueAfterDark-travel.txt"
 local MAPS = {
     -- The hub's own game mode only accepts players who connect over the network; for a
@@ -60,6 +61,14 @@ local function addBots()
     end
     local game = UEHelpers.GetGameInstance()
     local before = #game.LocalPlayers
+    local viewport = game.LocalPlayers[1].ViewportClient
+    if valid(viewport) then
+        log("local player limit: " .. tostring(viewport.MaxSplitscreenPlayers) .. " -> " .. MAX_PLAYERS)
+        viewport.MaxSplitscreenPlayers = MAX_PLAYERS
+    else
+        log("no viewport: the player limit was not changed")
+    end
+    log("bot module: " .. (valid(FindFirstOf("TigerPlayerBotsSubsystem")) and "found" or "missing"))
     log("adding " .. BOTS .. " bots")
     player:Server_SpawnBots(BOTS)
     log("local players: " .. before .. " -> " .. #game.LocalPlayers)

@@ -4,6 +4,7 @@ local map, commands, tutorials, bots = "World /Game/ML_Boot", {}, 0, 0
 local now, loop, keys, queue, logs = 1000, nil, {}, {}, {}
 local function obj(t) t = t or {}; t.IsValid = function() return true end; return t end
 local null = { IsValid = function() return false end }
+local viewport = obj { MaxSplitscreenPlayers = 4 }
 local controller = obj { Server_SpawnBots = function(_, n) bots = bots + n end, Pawn = null }
 local game = obj { LaunchTutorialNative = function() tutorials = tutorials + 1 end, LocalPlayers = {} }
 
@@ -20,6 +21,7 @@ print = function(s) logs[#logs + 1] = s end
 os.time = function() return now end
 ExecuteInGameThread = function(f) queue[#queue + 1] = f end
 LoopAsync = function(_, f) loop = f end
+FindFirstOf = function() return null end
 RegisterKeyBind = function(k, f) keys[k] = f end
 Key = { F1 = 1, F2 = 2, F3 = 3, F4 = 4, F5 = 5 }
 local travel = nil  -- contents of the request file
@@ -35,12 +37,13 @@ for _ = 1, 20 do now = now + 2; loop() end
 assert(#queue == 1, "must not pile up steps while loading"); flush()
 steps(60); assert(tutorials == 0 and #commands == 0, "must leave the login alone")
 press(4); assert(#commands == 0, "must wait for the player")
-game.LocalPlayers[1] = obj { PlayerController = controller }
+game.LocalPlayers[1] = obj { PlayerController = controller, ViewportClient = viewport }
 press(5); assert(tutorials == 1)
 press(4); assert(commands[1] == "open /Game/Maps/Elysium/ML_Elysium?game=Tutorial")
 press(1); assert(commands[2] == "open /Game/Maps/BenchmarkLevels/Gym_BotArena?game=Tutorial")
 map = "World /Game/Gym_BotArena"; steps(5); assert(bots == 0, "must wait for the pawn")
 controller.Pawn = obj(); steps(5); assert(bots == 5, "must add bots once")
+assert(viewport.MaxSplitscreenPlayers == 32, "must make room for the bots")
 press(2); assert(bots == 10)
 press(3); assert(commands[3] == "open /Game/Generated/WorldStreaming/ML_Prague_Streamed")
 game.LocalPlayers[1] = nil; travel = "hub"; steps(2)
