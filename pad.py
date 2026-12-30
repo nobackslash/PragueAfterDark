@@ -23,17 +23,15 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "server"))
-import certificate  # noqa: E402
-
 ROOT = Path(__file__).resolve().parent
 BACKUP = ROOT / "backup"
-DATA = ROOT / "server" / "data"
 DOWNLOADS = ROOT / "downloads"
 APP_ID = "760160"
 EXE = "Tiger-Win64-Shipping.exe"
 # steam_appid.txt puts the game in a developer mode that leaves Steam off; this turns it on.
-GAME_ARGS = ["-SetPlatformOSS=steam"]
+# Without Sharkmob accounts the game signs in through Steam. That account service is gone, and
+# its library needs HTTPS certificates the game does not let us add.
+GAME_ARGS = ["-SetPlatformOSS=steam", "-DisableSharkmobAccounts"]
 SERVER = "http://127.0.0.1:8080"
 
 UE4SS_URL = "https://github.com/UE4SS-RE/RE-UE4SS/releases/download/v4.0.0/UE4SS_v4.0.0.zip"
@@ -182,15 +180,8 @@ def update_mod(folder):
         target.write_bytes(data)
 
 
-def trusted_certificates(folder):
-    """The game's own certificate list plus ours, which the login library requires."""
-    saved = BACKUP / "files" / "cacert.pem"
-    original = (saved if saved.exists() else folder / "cacert.pem").read_bytes()
-    return original.rstrip() + b"\n\n" + certificate.ensure(DATA)[0].read_bytes()
-
-
-def files_to_install(folder):
-    files = {"steam_appid.txt": APP_ID.encode(), "cacert.pem": trusted_certificates(folder)}
+def files_to_install():
+    files = {"steam_appid.txt": APP_ID.encode()}
     with zipfile.ZipFile(ue4ss_zip()) as z:
         for item in z.infolist():
             if not item.is_dir():
@@ -208,7 +199,7 @@ def install(game, config):
         raise Problem("Already installed. Run uninstall first to update.")
     if (folder / "ue4ss").exists() or (folder / "dwmapi.dll").exists():
         raise Problem(f"Another UE4SS or mod loader is already in {folder}. Remove it first.")
-    files = files_to_install(folder)
+    files = files_to_install()
     state = {"binaries": str(folder), "config": str(config), "files": {}, "settings": []}
     # Each step is saved before it happens, so an interrupted install can be undone.
     try:
@@ -290,15 +281,10 @@ def uninstall(quiet=False):
 
 def play(game):
     folder = binaries(game)
+    if not load_state():
+        raise Problem("Run install first.")
     if game_running():
         raise Problem("The game is already open.")
-    state = load_state()
-    if not state:
-        raise Problem("Run install first.")
-    if "cacert.pem" not in state["files"]:
-        print("Updating an older installation...")
-        uninstall(quiet=True)
-        install(game, Path(state["config"]))
     update_mod(folder)
     server = subprocess.Popen([sys.executable, str(ROOT / "server" / "server.py")])
     try:

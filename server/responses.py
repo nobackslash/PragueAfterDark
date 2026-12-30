@@ -6,13 +6,18 @@ Requests without a rule get an empty "Ok" and show up in the log as NO RULE.
 import hashlib
 import json
 import time
+from pathlib import Path
 from urllib.parse import parse_qs
+
+import texts
 
 PLAYER = "local-player-1"  # until we learn how the game sends the SteamID
 PLAYER_NAME = "Player"
 TOKEN = "local-token"
 ONE_YEAR = 365 * 24 * 3600
 QOS_PORT = 3074
+ASSETS = Path(__file__).resolve().parent / "assets"
+# Nothing answers HTTPS here: this only keeps the login library away from the internet.
 LOCAL_HTTPS = "https://127.0.0.1:8080"
 STEAM_CHANNEL, SHARKMOB_CHANNEL = 21, 25
 
@@ -29,10 +34,6 @@ APPEARANCE = {
         "FacePaintId", "HeadgearId", "EyewearId", "PiercingSetId", "EyebrowShapeId",
         "EyebrowColorId", "BeardId", "BeardColorId", "BodyTypeModifierId"), 0),
 }
-
-LEGAL_DOCUMENTS = ("Eula", "ExportGate", "ExportGateDenied", "PrivacyPolicy", "Newsletter",
-                   "NewsletterKorea", *(f"KoreaSpecial{n}" for n in range(1, 6)))
-
 
 def ok(**fields):
     return {"Ok": True, "Retryable": False, "Error": "", **fields}
@@ -195,7 +196,7 @@ NO_DATA = ("/telemetry", "/28000/", "/presence", "/party", "/friend", "/store",
 
 
 def respond(path, query, profile):
-    """Return (response, known). Plain text is returned as str."""
+    """Return (response, known). Plain text is returned as str, a PNG image as bytes."""
     r = _route(path, query, profile)
     if r is not None:
         return r, True
@@ -210,8 +211,13 @@ def _route(path, query, profile):
         return login(path, query)
     if path.startswith("/Legal/"):
         if path.startswith("/Legal/versions.json"):
-            return json.dumps(dict.fromkeys(LEGAL_DOCUMENTS, "1"))
-        return "Local document.\n"
+            return json.dumps(dict.fromkeys(texts.LEGAL_DOCUMENTS, texts.LEGAL_VERSION))
+        parts = path.split("/")  # /Legal/Eula/pt-BR.txt
+        return texts.legal(parts[2], parts[-1])
+    if path == "/promo/promo_config.json":
+        return texts.popup()
+    if path == "/promo/welcome.png":
+        return (ASSETS / "welcome.png").read_bytes()
 
     # Player data requests may come with or without the /playerdata prefix.
     c = path[len("/playerdata"):] if path.startswith("/playerdata/") else path
@@ -238,7 +244,7 @@ def _route(path, query, profile):
     if c.startswith("/config/configuration/gamemodes"):
         return game_modes()
     if c.startswith("/config/configuration/eventConfigs"):
-        return ok(EventConfigs=[])
+        return ok(UseLocal=False, LastChecksum=0, EventConfigs={})  # a map, not a list
     if c.startswith("/friend/friends/getSharkmobAccountIds"):
         return ok(PlayerIds=[])
     if c.startswith("/friend/friends"):

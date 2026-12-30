@@ -30,7 +30,8 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - The arena opens empty: bots must be created by a separate call. The function `Server_SpawnBots` on the player controller is complete in the released executable, and the mod now calls it (not tested yet).
 
 - With `steam_appid.txt` next to it, the executable enters a developer mode and leaves Steam off, so the login stops with a "Steam is not running" message. Its own option `-SetPlatformOSS=steam` turns Steam on and the login goes further.
-- The account screen failed with a network error (curl 35) because the login library talks HTTPS to our plain HTTP port. The server now accepts HTTPS on the same port (not tested in the game yet).
+- The account screen fails with a network error (curl 35): its login library requires HTTPS with a trusted certificate. Adding ours to the game's `cacert.pem` does not work, because the game checks that file and closes with "cacert.pem contents has been changed". We leave the file alone.
+- The game has an option, `-DisableSharkmobAccounts`, that turns that account off. With it, the login should use Steam only (seen in the executable, not tested in the game yet).
 
 Everything below comes from reading the game files. It shows what exists, not that it works.
 
@@ -55,6 +56,23 @@ Everything below comes from reading the game files. It shows what exists, not th
 - Arena Revival reports it as broken offline, which keeps battle royale from opening.
 - The game only knows the archetypes `Ventrue01` and `Ventrue02`, not `Ventrue`, and its configuration sets `/playerdata` as the base address for player data. Our server follows both.
 - **Hypothesis:** this may be enough to unlock the selection screen.
+
+**Places that show text or images from the server**
+
+| Place | Request | Status |
+|---|---|---|
+| Legal screens (agreement, privacy, newsletter, export, Korea) | `/Legal/<document>/<language>.txt` | Seen in the game; now shows our texts |
+| Popup after the title screen: title, paragraph, image | `/promo/promo_config.json` | Ours is ready; not seen in the game yet |
+| Events: title, description, banner, dates, challenges, rewards | `/config/configuration/eventConfigs` | Format known; empty for now |
+| Inbox: header, paragraphs, images, rewards | address unknown | Format known; not done |
+| Admin messages | `/adminMessages` | Message format unknown |
+| Store: names, descriptions, images | `/store/storeentries/v2` | Format known; not done |
+| Season banner | `/playerdata/seasonConfigs/` | Points to an image in the game files; empty for now |
+| Region name | `/session/regions/` | Shows "Local" |
+| Login queue, party maintenance, bans and mutes | several | Not needed offline |
+| Account service errors, such as the nickname check | login library | Turned off with the account |
+
+The texts are in `server/texts.py`. The news menu has images in the game files; whether its text comes from the server is unknown.
 
 **`.pak` files**
 - They are not encrypted and hold 236,537 files. Configuration files open directly; many maps and blueprints use Oodle compression and have not been read.

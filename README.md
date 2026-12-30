@@ -74,7 +74,7 @@ Close the game before using it.
 | `python pad.py play` | Starts the server and opens the game directly, without anti-cheat. Double-clicking `play.bat` does the same |
 | `python pad.py uninstall` | Undoes everything `install` did and keeps your progress |
 
-The game's login library only accepts HTTPS. `install` creates a certificate on your computer, valid only for `127.0.0.1`, and adds it to the game's own certificate list (`cacert.pem`), not to Windows. The original file is backed up. The private key stays in `server/data`; do not share it.
+The game signs in through Steam, using its own option `-DisableSharkmobAccounts` (not confirmed in the game yet).
 
 If the game asks for an account, do not use a real password: nothing checks it.
 

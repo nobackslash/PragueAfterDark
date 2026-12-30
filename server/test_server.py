@@ -1,31 +1,24 @@
 import hashlib
 import json
 import socket
-import ssl
 import tempfile
 import threading
 import time
 import unittest
 import urllib.error
 import urllib.request
-from pathlib import Path
 
-import certificate
 import qos
+import texts
 from profiles import level_from_xp, match_xp, xp_to_next
 from responses import ARCHETYPES
 from server import Server
-
-
-CERTIFICATE = certificate.create()  # slow, so shared by all tests
 
 
 class ServerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        for name, text in zip(("local_cert.pem", "local_key.pem"), CERTIFICATE):
-            (Path(self.tmp.name) / name).write_text(text)
         self.start()
         self.addCleanup(lambda: self.stop())
 
@@ -107,14 +100,21 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(self.request("/nothing-here")[1]["Ok"])
         self.assertIn("NO RULE: GET /nothing-here", self.srv.log.path.read_text(encoding="utf-8"))
 
-    def test_https_on_the_same_port(self):
-        context = ssl.create_default_context(cafile=str(self.srv.log.path.parent / "local_cert.pem"))
-        url = f"https://127.0.0.1:{self.srv.server_port}/health"
-        with urllib.request.urlopen(url, timeout=5, context=context) as r:
-            self.assertTrue(json.loads(r.read())["Ok"])
-        with self.assertRaises(urllib.error.URLError):  # not trusted by anything else
-            urllib.request.urlopen(url, timeout=5, context=ssl.create_default_context())
-        self.assertEqual(self.request("/health")[0], 200)
+    def test_our_texts(self):
+        def get(path):
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.srv.server_port}{path}", timeout=5) as r:
+                return r.headers["Content-Type"], r.read()
+
+        self.assertIn("jogando offline", get("/Legal/Eula/pt-BR.txt")[1].decode())
+        self.assertIn("playing offline", get("/Legal/Eula/de-DE.txt")[1].decode())
+        for name in texts.LEGAL_DOCUMENTS:
+            self.assertIn(name, json.loads(get("/Legal/versions.json")[1]))
+            self.assertGreater(len(get(f"/Legal/{name}/en.txt")[1]), 50)
+        popup = json.loads(get("/promo/promo_config.json")[1])
+        self.assertIn("Bem-vindo", popup["PromoPopup_Title"]["pt-BR"])
+        for image in popup["PromoPopup_BgImage"].values():
+            kind, data = get(image)
+            self.assertEqual((kind, data[:4]), ("image/png", b"\x89PNG"))
 
     def test_secrets_stay_out_of_the_log(self):
         self.request("/v2/account/login?token=SECRET1&x=1",
