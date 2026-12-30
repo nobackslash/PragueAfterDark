@@ -47,6 +47,7 @@ local ownGas = false     -- this map already has our red gas
 local released = false   -- the player can move in Prague
 local difficulty = 3  -- the last one is what the game itself uses
 local videoPending = false -- the training video was still to be shown
+local dressing = false     -- the customization screen is open or was not saved yet
 local searching = false   -- a match was asked for since the player became ready
 local hubIncomplete = false -- the hub was opened before its own parts were loaded
 
@@ -115,11 +116,32 @@ local function hubState()
     if valid(state) and state:IsA(StaticFindObject("/Script/Tiger.TigerElysiumPlayerState")) then return state end
 end
 
+-- The game only sends the character's looks and card to the server when asked to.
+local function saveLooks(state)
+    dressing = false
+    state:Server_PersistCharacterChanges()
+    state:Server_PersistPlayerCardChanges()
+    log("looks sent to the server")
+end
+
+-- Saves once the player closes the customization screen.
+local function watchWardrobe(state)
+    for _, screen in ipairs(FindAllOf("TBP_UI_Wardrobe_C") or {}) do
+        if valid(screen) and screen:IsVisible() then
+            dressing = true
+            return
+        end
+    end
+    if dressing then saveLooks(state) end
+end
+
 -- When the hub closes, the game announces that the player is no longer ready, and the menu
 -- answers by asking for keys that no longer exist, which closes the game. Nobody may listen.
 local function leaveHub()
     local state = hubState()
-    if state then state.OnGroupReadyStateChanged:Clear() end
+    if not state then return end
+    if dressing then guarded(saveLooks, state) end
+    state.OnGroupReadyStateChanged:Clear()
 end
 
 local function openMap(name)
@@ -185,6 +207,7 @@ local function runHub()
     local state = hubState()
     if not state then return end
     trainingVideo(state)
+    guarded(watchWardrobe, state)
     local ready = state.bIsReadyForMatchmaking
     if ready and not searching then
         log("looking for a match")
@@ -424,7 +447,7 @@ local function step()
     if map ~= lastMap then
         lastMap, since, botsAdded = map, os.time(), false
         firstBot, placed, awake, armed, still = nil, 0, {}, {}, {}
-        arrivedAt, released, ownGas, searching = nil, false, false, false
+        arrivedAt, released, ownGas, searching, dressing = nil, false, false, false, false
         log("map: " .. map)
     end
     guarded(enterCity)

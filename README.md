@@ -23,7 +23,7 @@ The official servers shut down on April 28, 2026. The idea is a local server tha
 | Matchmaking button | Works: the hub's Q opens Prague with bots |
 | Installer (UE4SS and game configuration) | Works; undo tested only on an install without playing |
 | End-of-match report (mod) | To do |
-| Cosmetics | The server gives all 2,035 of them (outfits, hair, tattoos, emotes, cards); not seen in the game yet |
+| Cosmetics | The server gives all 2,035 of them (outfits, hair, tattoos, emotes, cards) and the game accepts them; saving your looks is not tested in the game yet |
 | Season, battle pass and shop | To do |
 | Steam achievements | Under investigation |
 | Prague with bots | Opens on a random street with 5 bots that fight; no civilians or soldiers yet |

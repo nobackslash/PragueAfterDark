@@ -93,9 +93,12 @@ game.FindMatch = function(_, id, index) searches[#searches + 1] = id .. index en
 for i, x in ipairs({ 9000, 1000, 5000 }) do
     starts[i] = obj { K2_GetActorLocation = function() return { X = x, Y = 0, Z = 50 } end }
 end
+local dressing, saves, cards = false, 0, 0
+local wardrobe = obj { IsVisible = function() return dressing end }
 FindAllOf = function(class)
     if class == "TBP_PlayerStart_C" then return starts end
     if class == "TBP_UI_GameStateTimer_C" then return { counter } end
+    if class == "TBP_UI_Wardrobe_C" then return { wardrobe } end
     assert(class == "TBP_UI_MoviePlayer_C"); return movies
 end
 local function class(n) return obj { GetFullName = function() return n end } end
@@ -141,17 +144,20 @@ press(4); assert(commands[1] == "open /Game/Maps/Elysium/ML_Elysium?game=Tutoria
 map, loaded = "World /Game/Maps/Elysium/ML_Elysium.ML_Elysium", true
 steps(3); assert(#commands == 2 and commands[2] == commands[1], "must open the hub again, once, with its own interface")
 local cleared = 0
-controller.PlayerState = obj { OnGroupReadyStateChanged = { Clear = function() cleared = cleared + 1 end }, IsA = function() return map:find("ML_Elysium") ~= nil end, bIsReadyForMatchmaking = false, TrainingVideoGrimoireEntry = obj() }
+controller.PlayerState = obj { Server_PersistCharacterChanges = function() saves = saves + 1 end, Server_PersistPlayerCardChanges = function() cards = cards + 1 end, OnGroupReadyStateChanged = { Clear = function() cleared = cleared + 1 end }, IsA = function() return map:find("ML_Elysium") ~= nil end, bIsReadyForMatchmaking = false, TrainingVideoGrimoireEntry = obj() }
 steps(2); assert(controller.PlayerState.TrainingVideoGrimoireEntry and not videoSeen, "must show the video the first time")
 controller.PlayerState.TrainingVideoGrimoireEntry = nil; steps(1); assert(videoSeen, "must remember the video")
 controller.PlayerState.TrainingVideoGrimoireEntry = obj(); steps(1); assert(not controller.PlayerState.TrainingVideoGrimoireEntry, "must not repeat the video")
 assert(counter.visible == 1 and #searches == 0, "must hide the counter of matches and wait")
 controller.PlayerState.bIsReadyForMatchmaking = true; steps(3); assert(#searches == 1 and searches[1] == "br_solo0", "must look for a match once")
 controller.PlayerState.bIsReadyForMatchmaking = false; steps(1); controller.PlayerState.bIsReadyForMatchmaking = true; steps(1); assert(#searches == 2)
+assert(saves == 0); dressing = true; steps(2); assert(saves == 0, "must wait for the player to finish")
+dressing = false; steps(3); assert(saves == 1 and cards == 1, "must save the looks once")
+dressing = true; steps(1)
 counter.visible = 0
 assert(interface() == "hub"); local before = #commands
 press(3); assert(cleared == 0 and #commands == before, "F3 belongs to the friends menu in the hub")
-press(5); assert(cleared == 1, "must silence the hub before leaving"); assert(tutorials == 1 and interface() == "match")
+press(5); assert(cleared == 1 and saves == 2, "must save the looks and silence the hub before leaving"); dressing = false; assert(tutorials == 1 and interface() == "match")
 map, commands, hidden, listening, skipped = "World /Game/ML_Boot", {}, 0, true, 0; objectives.visibility = 0; steps(1)
 press(4); assert(commands[1] == "open /Game/Maps/Elysium/ML_Elysium?game=Tutorial"); assert(interface() == "hub", "the hub needs its own interface")
 press(1); assert(interface() == "match", "other maps need the original interface"); assert(commands[2] == "open /Game/Maps/BenchmarkLevels/Gym_BotArena?game=Tutorial")
