@@ -5,6 +5,7 @@
 -- Game functions are only called on the game thread, once per timer step.
 
 local UEHelpers = require("UEHelpers")
+local looks = require("looks")
 
 local INTERVAL_MS = 2000
 local MOVIE_MS = 250      -- how often to look for the opening movie
@@ -24,6 +25,7 @@ local TUTORIAL_MODE = "/Game/GameBlueprints/Tutorial/TBP_TutorialGameMode.Defaul
 local GAME_MODE, GAME_MODE_INDEX = "br_solo", 0  -- the one the server offers
 local HUB_MODE = "/Game/GameBlueprints/Elysium/TBP_ElysiumGameMode.Default__TBP_ElysiumGameMode_C"
 local PARTS = { "HUDClass", "PlayerControllerClass", "PlayerStateClass", "GameStateClass", "DefaultPawnClass" }
+local PAUSE_MENU = "/Game/UI/Widgets/Match/TBP_UI_MatchMenu.TBP_UI_MatchMenu_C:Set Button Visibility and Usability"
 local MAPS = {
     -- The hub's own game mode only accepts players who connect over the network; for a
     -- local player it closes the game ("Couldn't spawn player"). The tutorial mode works.
@@ -49,6 +51,7 @@ local difficulty = 3  -- the last one is what the game itself uses
 local videoPending = false -- the training video was still to be shown
 local login = ""           -- map options that tell the game who is playing; the server gives them
 local searching = false   -- a match was asked for since the player became ready
+local menuHooked = false   -- the pause menu already shows the right options
 local hubIncomplete = false -- the hub was opened before its own parts were loaded
 
 local function log(text) print("[PragueAfterDark] " .. text .. "\n") end
@@ -151,6 +154,24 @@ local function hideObjectives()
         list:SetVisibility(collapsed)
         log("empty list of objectives hidden")
     end
+end
+
+-- Hub and matches run on the tutorial mode, so the pause menu offers to leave the tutorial.
+-- Whenever the menu picks its buttons, this puts back the ones for the place the player is in.
+local function fixPauseMenu()
+    if menuHooked or not valid(StaticFindObject(PAUSE_MENU)) then return end
+    menuHooked = true
+    local visible, collapsed = 0, 1
+    local function choose(context)
+        guarded(function()
+            local menu = context:get()
+            if not (onOwnMap() and valid(menu)) then return end
+            menu.ButtonLeaveTutorial:SetVisibility(collapsed)
+            menu.LeaveSessionButton:SetVisibility(ownMap:find("ml_elysium", 1, true) and collapsed or visible)
+        end)
+    end
+    RegisterHook(PAUSE_MENU, choose, choose)
+    log("pause menu ready")
 end
 
 -- The first match of an account is preceded by a two-minute video. The game forgets that it was
@@ -307,6 +328,25 @@ local function dressPlayer()
     log("looks put on the player")
 end
 
+local function any(list) return list[math.random(#list)] end
+
+-- The tutorial mode gives every bot the same looks. Each one gets a clan, a body and pieces that
+-- fit both. The numbers stay valid as they are: the game reads their 64 bits without a sign.
+local function dressBot(i, bot)
+    local character, state = any(looks.characters), bot.PlayerState
+    if not valid(state) then return end
+    local appearance = state.CharacterAppearance
+    for field, item in pairs(character.base) do appearance[field] = item end
+    appearance.BodyType, appearance.SkinColorIndex = character.body, character.skin
+    appearance.HeadId, appearance.HairId = any(character.heads), any(character.hair)
+    appearance.HairColorId = any(looks.hairColors)
+    local own, shared = character.outfits, character.shared
+    local pick = math.random(#own + #shared)
+    appearance.PersistentAppearance.OutfitId = own[pick] or shared[pick - #own]
+    state:OnRep_CharacterAppearance()
+    log(string.format("bot %d dressed: outfit %016X", i, appearance.PersistentAppearance.OutfitId))
+end
+
 -- Bots also draw it: unarmed bots only run away.
 local function arm(i, bot)
     local slot = 0
@@ -397,6 +437,7 @@ local function guideBots()
                     if valid(quiet) then bot.DamageFeedbackComponent = quiet end
                 end)
                 guarded(arm, i, bot)
+                guarded(dressBot, i, bot)
             end
             local mind = bot.LocalAIController
             if valid(mind) and valid(mind.BehaviorTree) then
@@ -456,6 +497,7 @@ local function step()
     end
     if hubIncomplete and onOwnMap() then openMap("hub") end
     travel()
+    guarded(fixPauseMenu)
     guarded(hideObjectives)
     guarded(runHub)
     guideBots()

@@ -23,7 +23,8 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - [ ] Read the maps and blueprints that use Oodle compression
 - [x] Prague with bots
 - [ ] Battle royale rules: survivors, closing gas, end of match, civilians and soldiers
-- [ ] Give each bot random looks, so they pass for players (today they all wear the same red shirt)
+- [ ] Give each bot random looks, so they pass for players. Done in the mod (`looks.lua` lists the pieces that fit each clan and body); not seen in the game yet. The red shirt is the single look of the tutorial mode (`BotAppearance`)
+- [ ] Show the right options in the pause menu: hub and matches run on the tutorial mode, so it offered to leave the tutorial. Done in the mod; still to see in the game, above all whether the match's own "leave" button returns to the hub offline
 - [x] Fix heads and hair that did not equip in the customization screen
 - [ ] Tell the player why a piece cannot be equipped (clan or body type), which the game does silently
 

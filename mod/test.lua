@@ -16,6 +16,7 @@ local function newMind()
     minds[#minds + 1] = mind
     return mind
 end
+local outfits = {}  -- looks given to the bots
 local pistol, weapons, equipped, gases = obj(), 0, 0, 0
 local state = { HolyIncense = null }
 local function weak(object) return { Get = function() return object end } end
@@ -51,6 +52,7 @@ local mode = obj {
             K2_GetActorLocation = function(self) return self.at end, K2_TeleportTo = function(_, spot) pawn.at = spot; assert(spot.X and spot.Z == 100); moved = moved + 1; places[spot.X] = true; return true end }
         game.LocalPlayers[#game.LocalPlayers + 1] = obj { PlayerController = obj {
             Pawn = pawn, LocalAIController = newMind(), DamageFeedbackComponent = obj(),
+            PlayerState = obj { CharacterAppearance = { PersistentAppearance = {} }, OnRep_CharacterAppearance = function(self) outfits[#outfits + 1] = self.CharacterAppearance end },
             EquipWeaponForSlot = function() equipped = equipped + 1; return true end,
             HasRangedWeaponCurrentlyEquipped = function() return true end,
         } }
@@ -114,6 +116,8 @@ local function interface()
     assert(now ~= other, "each part needs an owner")
     return now == "match" and now or "hub"
 end
+local pauseMenu
+RegisterHook = function(name, f) assert(name:find("TBP_UI_MatchMenu_C:Set Button")); assert(not pauseMenu, "must follow the menu once"); pauseMenu = f end
 RegisterKeyBind = function(k, f) keys[k] = f end
 Key = { F1 = 1, F2 = 2, F3 = 3, F4 = 4, F5 = 5, F6 = 6 }
 local travel = nil  -- contents of the request file
@@ -126,10 +130,18 @@ io.open = function(path, mode)
     return travel and { read = function() return travel end, close = function() end }
 end
 os.remove = function() travel = nil end
+package.path = folder .. "/PragueAfterDark/Scripts/?.lua"
 dofile(folder .. "/PragueAfterDark/Scripts/main.lua")
 
 local function flush() local q = queue; queue = {}; for _, f in ipairs(q) do f() end end
 local function steps(n) for _ = 1, n do now = now + 2; for _, f in ipairs(loops) do assert(f() == false) end; flush() end end
+-- what the pause menu shows after the game chose its buttons: leave the tutorial, leave the match
+local function pause()
+    local function button(v) return { v = v, SetVisibility = function(self, x) self.v = x end } end
+    local menu = obj { ButtonLeaveTutorial = button(0), LeaveSessionButton = button(1) }
+    pauseMenu({ get = function() return menu end })
+    return (menu.ButtonLeaveTutorial.v == 0 and "tutorial" or "") .. (menu.LeaveSessionButton.v == 0 and "match" or "")
+end
 local function press(k) keys[k](); flush() end
 
 assert(custom.Name == "CurrentCircumference" and custom.Type == PropertyTypes.FloatProperty)
@@ -150,9 +162,11 @@ assert(counter.visible == 1 and #searches == 0, "must hide the counter of matche
 controller.PlayerState.bIsReadyForMatchmaking = true; steps(3); assert(#searches == 1 and searches[1] == "br_solo0", "must look for a match once")
 controller.PlayerState.bIsReadyForMatchmaking = false; steps(1); controller.PlayerState.bIsReadyForMatchmaking = true; steps(1); assert(#searches == 2)
 counter.visible = 0
+assert(pause() == "", "nothing to leave in the hub")
 assert(interface() == "hub"); local before = #commands
 press(3); assert(cleared == 0 and #commands == before, "F3 belongs to the friends menu in the hub")
 press(5); assert(cleared == 1, "must silence the hub before leaving"); assert(tutorials == 1 and interface() == "match")
+assert(pause() == "tutorial", "must keep the menu of the real tutorial")
 map, commands, hidden, listening, skipped = "World /Game/ML_Boot", {}, 0, true, 0; objectives.visibility = 0; steps(1)
 press(4); assert(commands[1] == "open /Game/Maps/Elysium/ML_Elysium?game=Tutorial"); assert(interface() == "hub", "the hub needs its own interface")
 press(1); assert(interface() == "match", "other maps need the original interface"); assert(commands[2] == "open /Game/Maps/BenchmarkLevels/Gym_BotArena?game=Tutorial")
@@ -179,6 +193,20 @@ assert(mode.BotDifficulty == 1 and minds[1].BotDifficulty == 1, "must raise the 
 press(6); steps(1); assert(minds[1].BotDifficulty == 0.3); press(6); steps(1); assert(minds[1].BotDifficulty == 0.6); press(6)
 assert(counter.visible == 0 and #searches == 2, "must leave matches alone")
 assert(weapons == 5 and equipped == 5, "must arm each bot once")
+assert(pause() == "match", "must offer to leave the match")
+assert(#outfits == 5, "must dress each bot once")
+local looks = require("looks")
+for _, look in ipairs(outfits) do
+    local owner
+    for _, c in ipairs(looks.characters) do if c.base.BodyTypeModifierId == look.BodyTypeModifierId then owner = c end end
+    local function has(list, id) for _, x in ipairs(list) do if x == id then return true end end end
+    assert(look.BodyType == owner.body and has(owner.heads, look.HeadId) and has(owner.hair, look.HairId), "pieces must fit the clan and the body")
+    local outfit = look.PersistentAppearance.OutfitId
+    assert(has(owner.outfits, outfit) or has(owner.shared, outfit), "the outfit must fit the clan and the body")
+end
+for _, c in ipairs(looks.characters) do for _, list in ipairs({ c.heads, c.hair, c.outfits, c.shared, looks.hairColors }) do
+    for _, id in ipairs(list) do assert(math.type(id) == "integer", "item numbers must keep their 64 bits") end
+end end
 assert(gifts == 1, "must give the player the starting weapon once"); gun = true
 assert(dressed == 1, "must put the looks on the player once")
 for i = 2, 6 do
