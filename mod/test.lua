@@ -114,8 +114,6 @@ local function interface()
     assert(now ~= other, "each part needs an owner")
     return now == "match" and now or "hub"
 end
-local endPlay
-RegisterEndPlayPreHook = function(f) endPlay = f end
 RegisterKeyBind = function(k, f) keys[k] = f end
 Key = { F1 = 1, F2 = 2, F3 = 3, F4 = 4, F5 = 5, F6 = 6 }
 local travel = nil  -- contents of the request file
@@ -154,9 +152,7 @@ controller.PlayerState.bIsReadyForMatchmaking = false; steps(1); controller.Play
 counter.visible = 0
 assert(interface() == "hub"); local before = #commands
 press(3); assert(cleared == 0 and #commands == before, "F3 belongs to the friends menu in the hub")
-endPlay({ get = function() return obj { IsA = function() return false end } end }); assert(cleared == 0, "other actors do not close the hub")
-endPlay({ get = function() return obj { IsA = function() return true end } end }); assert(cleared == 1, "must silence the hub when the window closes")
-press(5); assert(cleared == 2, "must silence the hub before leaving"); assert(tutorials == 1 and interface() == "match")
+press(5); assert(cleared == 1, "must silence the hub before leaving"); assert(tutorials == 1 and interface() == "match")
 map, commands, hidden, listening, skipped = "World /Game/ML_Boot", {}, 0, true, 0; objectives.visibility = 0; steps(1)
 press(4); assert(commands[1] == "open /Game/Maps/Elysium/ML_Elysium?game=Tutorial"); assert(interface() == "hub", "the hub needs its own interface")
 press(1); assert(interface() == "match", "other maps need the original interface"); assert(commands[2] == "open /Game/Maps/BenchmarkLevels/Gym_BotArena?game=Tutorial")

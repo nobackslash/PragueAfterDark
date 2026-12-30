@@ -475,15 +475,6 @@ local function every(interval, callback)
     end)
 end
 
--- The hub may also close on its own, as when the player closes the game's window.
-RegisterEndPlayPreHook(function(actor)
-    if not (lastMap and lastMap:find("ml_elysium", 1, true)) then return end
-    guarded(function()
-        local ending = actor:get()
-        if valid(ending) and ending:IsA(StaticFindObject("/Script/Engine.PlayerController")) then leaveHub() end
-    end)
-end)
-
 every(INTERVAL_MS, step)
 every(MOVIE_MS, skipMovie)
 
