@@ -17,6 +17,10 @@ local CITY_BOTS = 20     -- how many a match in Prague has
 local BATCH = 2          -- bots created per step, so the game does not freeze
 local MAX_PLAYERS = 64   -- the game allows 8 local players, and bots count
 local GAS_SIZE = 1000000 -- circumference of the safe area, in centimeters
+local HUNT_MS = 500      -- how often to look for downed players to finish
+local HUNT_RANGE = 3000  -- how far a bot goes to finish a downed player, in centimeters
+local HUNT_REACH = 190   -- from this close it can start, in centimeters
+local HUNT_LIMIT = 12    -- seconds to get there before giving up, close to what the game allows
 local STUCK_WAIT = 14    -- seconds a bot may stay in one place in the city
 local FAR = 4000         -- bots closer to the player than this are never moved, in centimeters
 local DISTANCE = 1500    -- from the player to the new bots, in centimeters
@@ -37,6 +41,7 @@ local PARTS = { "HUDClass", "PlayerControllerClass", "PlayerStateClass", "GameSt
 local PAUSE_MENU = "/Game/UI/Widgets/Match/TBP_UI_MatchMenu.TBP_UI_MatchMenu_C:Set Button Visibility and Usability"
 -- Kept by the body of who shoots and played only for them.
 local HIT_SOUNDS = { "HitEnemyAudioEvent", "HitEnemyHeadAudioEvent", "ExtraHealthHitAudioEvent", "VentrueClanBuffHitAudioEvent", "HalfHealthBreakAudioEvent" }
+local COVER_GOODBYE = "/Game/UI/Widgets/Loading/TBP_UI_LoadingScreen_Simple.TBP_UI_LoadingScreen_Simple_C:StartFadeOut"
 local MAPS = {
     -- The hub's own game mode only accepts players who connect over the network; for a
     -- local player it closes the game ("Couldn't spawn player"). The tutorial mode works.
@@ -52,11 +57,14 @@ local firstBot = nil     -- position of our first bot among the local players
 local placed = {}        -- bots already put near the player
 local awake = {}         -- bots whose behavior was logged
 local still = {}         -- where and since when each bot has stayed in one place
+local hunters = {}       -- bots on their way to finish somebody: who, and since when
+local spared = {}        -- until when nobody goes after a downed player again
 local armed = {}         -- bots that already got their weapon
 local ownMap = nil       -- last map this mod opened; the real tutorial is not one
 local movieSkipped = false
 local arrivedAt = nil    -- when the player was taken to a street in Prague
 local ownGas = false     -- this map already has our red gas
+local coverHeld = false  -- the game no longer takes our loading screen away
 local covered = nil      -- when our loading screen was asked for, to hide the arrival in Prague
 local released = false   -- the player can move in Prague
 local difficulty = 1       -- position in DIFFICULTIES
@@ -144,6 +152,35 @@ local function leaveHub()
     state.OnGroupReadyStateChanged:Clear()
 end
 
+-- The game takes its loading screen away as soon as the map opens; while ours is wanted, its
+-- goodbye is held at the first frame.
+local function holdCover()
+    if coverHeld or not valid(StaticFindObject(COVER_GOODBYE)) then return end
+    coverHeld = true
+    local function hold(context)
+        guarded(function()
+            local screen = context:get()
+            if covered and valid(screen) then screen:PauseAnimation(screen.FadeOutAnimation) end
+        end)
+    end
+    RegisterHook(COVER_GOODBYE, hold, hold)
+    log("loading screen can be held")
+end
+
+local function showCover()
+    local game = UEHelpers.GetGameInstance()
+    holdCover()
+    if valid(game:GetCurrentLoadingScreen()) then
+        covered = covered or os.time()
+    elseif os.time() - (covered or 0) >= 2 then  -- it takes a moment to appear
+        local mode
+        game:GetLoadingScreenAssets().LoadingScreenAssets:ForEach(function(key) mode = mode or key:get() end)
+        covered = os.time()
+        game:CreateLoadingScreenForGameMode(mode, 0)
+        log("loading screen asked for")
+    end
+end
+
 local function openMap(name)
     local world, player = UEHelpers.GetWorld(), human()
     local system = UEHelpers.GetKismetSystemLibrary()
@@ -152,6 +189,7 @@ local function openMap(name)
         return false
     end
     log("opening: " .. name)
+    if name == "prague" then guarded(showCover) end
     removeBots()
     guarded(chooseParts, name)
     guarded(leaveHub)
@@ -234,6 +272,7 @@ local function runHub()
     local ready = state.bIsReadyForMatchmaking
     if ready and not searching then
         log("looking for a match")
+        guarded(showCover)
         UEHelpers.GetGameInstance():FindMatch(GAME_MODE, GAME_MODE_INDEX)
     end
     searching = ready
@@ -313,21 +352,21 @@ end
 -- The tutorial mode plays its opening movie on every map. This ends it the way the game's
 -- own skip key does, so the mode goes on normally. The real tutorial keeps its movie. In the
 -- hub it plays once more after the title screen; other videos, such as the menus', stay.
--- The game takes its loading screen away long before the player can move in Prague, so
--- another one stays over the sewer, the fall and the default clothes until then.
+-- The loading screen comes when the match is found and stays over the sewer, the fall and
+-- the default clothes until the player can move in Prague.
 local function coverArrival()
-    if not onOwnMap() or not ownMap:find("prague", 1, true) or currentMap() ~= lastMap then return end
-    local game = UEHelpers.GetGameInstance()
-    local screen = game:GetCurrentLoadingScreen()
-    if released or os.time() - since > COVER_LIMIT then
-        if covered and valid(screen) then screen:FadeOut() end
+    local arriving = onOwnMap() and ownMap:find("prague", 1, true) and currentMap() == lastMap
+    if arriving and not released and os.time() - since <= COVER_LIMIT then
+        showCover()
+    elseif covered and (arriving or os.time() - covered > COVER_LIMIT) then
         covered = nil
-    elseif not valid(screen) and os.time() - (covered or 0) >= 2 then  -- it takes a moment to appear
-        local mode
-        game:GetLoadingScreenAssets().LoadingScreenAssets:ForEach(function(key) mode = mode or key:get() end)
-        log("loading screen kept")
-        covered = os.time()
-        game:CreateLoadingScreenForGameMode(mode, 0)
+        -- The one asked for in the hub stays in sight, but the game forgets it when the map changes.
+        for _, screen in ipairs(FindAllOf("TBP_UI_LoadingScreen_Simple_C") or {}) do
+            if valid(screen) then screen:SetVisibility(1) end
+        end
+        local screen = UEHelpers.GetGameInstance():GetCurrentLoadingScreen()
+        if valid(screen) then screen:RaiseFadeOutComplete() end
+        log("loading screen gone")
     end
 end
 
@@ -394,6 +433,7 @@ local function hushBot(bot)
     if not (valid(silence) and silence:GetFullName():find("test_silence", 1, true)) then return end
     bot.TargetDownedAudioEvent, bot.DeathNotifierAkAudioEvent = silence, silence
     for _, sound in ipairs(HIT_SOUNDS) do bot.Pawn[sound] = silence end
+    bot.Pawn.TakeDamageAkComp:SetOutputBusVolume(0)  -- what a player hears when they are hit
 end
 
 -- Bots also draw it: unarmed bots only run away.
@@ -460,6 +500,7 @@ local function apart(a, b) return math.sqrt((a.X - b.X) ^ 2 + (a.Y - b.Y) ^ 2) e
 -- in one place, out of the player's sight, it tries another of the ten closest birthplaces.
 local function unstick(i, bot, center)
     if not released or bot.Pawn:IsDead() then return end
+    if hunters[i] or bot.Pawn.bIsDowned then still[i] = nil return end  -- these stay put for a reason
     local at, rest = bot.Pawn:K2_GetActorLocation(), still[i]
     if not rest or apart(at, rest) > 100 then
         still[i] = { X = at.X, Y = at.Y, since = os.time() }
@@ -504,7 +545,7 @@ local function guideBots()
                 guarded(hushBot, bot)
             end
             local mind = bot.LocalAIController
-            if valid(mind) and valid(mind.BehaviorTree) then
+            if valid(mind) and valid(mind.BehaviorTree) and not hunters[i] then
                 skills[i] = skills[i] or any(DIFFICULTIES[difficulty])
                 mind.BotDifficulty = skills[i]
                 local running = mind:RunBehaviorTree(mind.BehaviorTree)
@@ -512,6 +553,61 @@ local function guideBots()
                     awake[i] = true
                     log("bot " .. i .. " behavior: " .. mind.BehaviorTree:GetFullName() .. " " .. tostring(running) .. ", difficulty " .. skills[i])
                 end
+            end
+        end
+    end
+end
+
+-- In matches bots finish who they down by diablerie, but in the tutorial mode the game makes
+-- them turn away from anybody downed. So the closest standing bot is taken there by hand, uses
+-- the game's own diablerie and then goes back to its behavior in guideBots.
+local function bodyOf(i)
+    local player = UEHelpers.GetGameInstance().LocalPlayers[i]
+    local pawn = valid(player) and valid(player.PlayerController) and player.PlayerController.Pawn
+    return valid(pawn) and not pawn:IsDead() and pawn or nil
+end
+
+local function hunt(i, hunter)
+    local bot, prey = bodyOf(i), bodyOf(hunter.prey)
+    local mind = UEHelpers.GetGameInstance().LocalPlayers[i].PlayerController.LocalAIController
+    if not valid(mind) then hunters[i] = nil return end
+    local feeding = prey and prey:IsGettingDiablerized()
+    if not bot or bot.bIsDowned or not prey or not prey.bIsDowned or not feeding and os.time() - hunter.since > HUNT_LIMIT then
+        log("bot " .. i .. (prey and " gave up on player " or " finished player ") .. hunter.prey)
+        spared[hunter.prey], hunters[i] = os.time() + HUNT_LIMIT, nil
+        mind:StopMovement()
+    elseif not feeding then
+        if apart(bot:K2_GetActorLocation(), prey:K2_GetActorLocation()) > HUNT_REACH then
+            mind:MoveToActor(prey, 5, true, true, true, nil, true)
+        else
+            mind:StopMovement()
+            mind.InteractionControllerComponent:Server_StartDiablerize(prey)
+        end
+    end
+end
+
+local function finishDowned()
+    if not firstBot then return end
+    local players, taken = UEHelpers.GetGameInstance().LocalPlayers, {}
+    for i, hunter in pairs(hunters) do
+        taken[hunter.prey] = true
+        guarded(hunt, i, hunter)
+    end
+    for i = 1, #players do
+        local prey = not taken[i] and os.time() >= (spared[i] or 0) and bodyOf(i)
+        if prey and prey.bIsDowned and not prey:IsGettingDiablerized() then
+            local best, distance = nil, HUNT_RANGE
+            for j = firstBot, #players do
+                local bot = j ~= i and awake[j] and not hunters[j] and bodyOf(j)
+                if bot and not bot.bIsDowned then
+                    local away = apart(bot:K2_GetActorLocation(), prey:K2_GetActorLocation())
+                    if away < distance then best, distance = j, away end
+                end
+            end
+            if best then
+                hunters[best] = { prey = i, since = os.time() }
+                players[best].PlayerController.LocalAIController.BrainComponent:StopLogic("diablerie")
+                log("bot " .. best .. " goes after player " .. i)
             end
         end
     end
@@ -548,7 +644,7 @@ local function step()
     if map ~= lastMap then
         lastMap, since, botsAdded = map, os.time(), false
         firstBot, placed, awake, armed, still = nil, {}, {}, {}, {}
-        skills, queued = {}, 0
+        skills, queued, hunters, spared = {}, 0, {}, {}
         arrivedAt, released, ownGas, searching, hubDressed = nil, false, false, false, false
         log("map: " .. map)
     end
@@ -571,22 +667,15 @@ local function step()
     guideBots()
 end
 
+-- The timer runs on the game's own thread. LoopAsync does not: its thread shares the state of
+-- Lua with the game's, which caused odd errors and, minutes later, closed the game.
 local function every(interval, callback)
-    local waiting = false  -- one call is queued; do not pile up more while the game loads
-    LoopAsync(interval, function()
-        if not waiting then
-            waiting = true
-            ExecuteInGameThread(function()
-                guarded(callback)
-                waiting = false
-            end)
-        end
-        return false  -- keep running
-    end)
+    LoopInGameThreadWithDelay(interval, function() guarded(callback) end)
 end
 
 every(INTERVAL_MS, step)
 every(MOVIE_MS, skipMovie)
+every(HUNT_MS, finishDowned)
 
 local function bind(key, callback, ...)
     local args = { ... }

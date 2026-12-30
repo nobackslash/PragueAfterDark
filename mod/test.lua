@@ -5,7 +5,7 @@ local map, commands, tutorials, bots = "World /Game/ML_Boot", {}, 0, 0
 local now, loops, keys, queue, logs = 1000, {}, {}, {}, {}
 local function obj(t) t = t or {}; t.IsValid = function() return true end; return t end
 local null = { IsValid = function() return false end }
-local covers, screen = 0, null  -- the game's loading screen
+local covers, screen, goodbye, shown = 0, null, nil, {}  -- the game's loading screen and the moment it starts to leave
 local viewport = obj { MaxSplitscreenPlayers = 4 }
 local controller = obj { Pawn = null }
 local game = obj { LaunchTutorialNative = function() tutorials = tutorials + 1 end, LocalPlayers = {} }
@@ -14,7 +14,12 @@ local moved, removed, minds, places = 0, 0, {}, {}
 local tutorialMode = true
 local fight = obj { GetFullName = function() return "B_AIPlayer" end }
 local function newMind()
-    local mind = obj { BehaviorTree = fight, RunBehaviorTree = function(self, tree) self.running = tree; return true end }
+    local mind = obj { BehaviorTree = fight, walks = 0, stops = 0, bites = 0,
+        RunBehaviorTree = function(self, tree) self.running = tree; return true end,
+        MoveToActor = function(self) assert(not self.running, "must stop fighting to finish"); self.walks = self.walks + 1 end,
+        StopMovement = function(self) self.stops = self.stops + 1 end }
+    mind.BrainComponent = obj { StopLogic = function() mind.running = nil end }
+    mind.InteractionControllerComponent = obj { Server_StartDiablerize = function(_, prey) mind.bites = mind.bites + 1; prey.fed = true end }
     minds[#minds + 1] = mind
     return mind
 end
@@ -51,7 +56,7 @@ local mode = obj {
         local combat = obj { GetDefaultRangedItem = function() return pistol end, GetDefaultRangedStartingAmmo = function() return 36 end }
         local inventory = obj { HasItemInCategory = function() return false end, AddToInventory = function(_, item, _, count) assert(item == pistol and count == 36); weapons = weapons + 1 end }
         local pawn
-        pawn = obj { CombatComponent = combat, InventoryComponent = inventory, at = { X = 0, Y = 0 }, IsDead = function(self) return self.dead end,
+        pawn = obj { TakeDamageAkComp = { SetOutputBusVolume = function(self, volume) self.volume = volume end }, CombatComponent = combat, InventoryComponent = inventory, at = { X = 0, Y = 0 }, IsDead = function(self) return self.dead end, IsGettingDiablerized = function(self) return self.fed end,
             K2_GetActorLocation = function(self) return self.at end, K2_TeleportTo = function(_, spot) pawn.at = spot; assert(spot.X and spot.Z == 100); moved = moved + 1; places[spot.X] = true; return true end }
         game.LocalPlayers[#game.LocalPlayers + 1] = obj { PlayerController = obj {
             PlayerDownedAudioEvent = silence, TargetDownedAudioEvent = obj(), DeathNotifierAkAudioEvent = obj(),
@@ -78,7 +83,7 @@ end
 print = function(s) logs[#logs + 1] = s end
 os.time = function() return now end
 ExecuteInGameThread = function(f) queue[#queue + 1] = f end
-LoopAsync = function(_, f) loops[#loops + 1] = f end
+LoopInGameThreadWithDelay = function(_, f) loops[#loops + 1] = f end
 local custom
 RegisterCustomProperty = function(p) custom = p end
 PropertyTypes = { FloatProperty = {} }
@@ -101,7 +106,9 @@ game.GetLoadingScreenAssets = function()
 end
 game.CreateLoadingScreenForGameMode = function(_, name, fade)
     assert(name == "tutorial mode" and fade == 0); covers = covers + 1
-    screen = obj { FadeOut = function() screen = null end }
+    screen = obj { SetVisibility = function(self, v) self.hidden = v == 1 end, PauseAnimation = function(self) self.paused = true end,
+        RaiseFadeOutComplete = function(self) assert(self.hidden); screen = null end }
+    shown[#shown + 1] = screen
 end
 game.FindMatch = function(_, id, index) searches[#searches + 1] = id .. index end
 for i, x in ipairs({ 9000, 1000, 5000 }) do
@@ -109,6 +116,7 @@ for i, x in ipairs({ 9000, 1000, 5000 }) do
 end
 FindAllOf = function(class)
     if class == "TBP_PlayerStart_C" then return starts end
+    if class == "TBP_UI_LoadingScreen_Simple_C" then return shown end
     if class == "TBP_UI_GameStateTimer_C" then return { counter } end
     assert(class == "TBP_UI_MoviePlayer_C"); return movies
 end
@@ -129,7 +137,11 @@ local function interface()
     return now == "match" and now or "hub"
 end
 local pauseMenu
-RegisterHook = function(name, f) assert(name:find("TBP_UI_MatchMenu_C:Set Button")); assert(not pauseMenu, "must follow the menu once"); pauseMenu = f end
+
+RegisterHook = function(name, f)
+    if name:find("StartFadeOut") then assert(not goodbye, "must hold the loading screen once"); goodbye = f; return end
+    assert(name:find("TBP_UI_MatchMenu_C:Set Button")); assert(not pauseMenu, "must follow the menu once"); pauseMenu = f
+end
 RegisterKeyBind = function(k, f) keys[k] = f end
 Key = { F1 = 1, F2 = 2, F3 = 3, F4 = 4, F5 = 5, F6 = 6 }
 local travel = nil  -- contents of the request file
@@ -146,7 +158,7 @@ package.path = folder .. "/PragueAfterDark/Scripts/?.lua"
 dofile(folder .. "/PragueAfterDark/Scripts/main.lua")
 
 local function flush() local q = queue; queue = {}; for _, f in ipairs(q) do f() end end
-local function steps(n) for _ = 1, n do now = now + 2; for _, f in ipairs(loops) do assert(f() == false) end; flush() end end
+local function steps(n) for _ = 1, n do now = now + 2; for _, f in ipairs(loops) do f() end; flush() end end
 -- what the pause menu shows after the game chose its buttons: leave the tutorial, leave the match
 local function pause()
     local function button(v) return { v = v, SetVisibility = function(self, x) self.v = x end } end
@@ -158,7 +170,7 @@ local function press(k) keys[k](); flush() end
 
 assert(custom.Name == "CurrentCircumference" and custom.Type == PropertyTypes.FloatProperty)
 for _ = 1, 20 do now = now + 2; for _, f in ipairs(loops) do f() end end
-assert(#queue == #loops, "must not pile up steps while loading"); flush()
+flush()
 steps(60); assert(tutorials == 0 and #commands == 0, "must leave the login alone")
 press(4); assert(#commands == 0, "must wait for the player")
 game.LocalPlayers[1] = obj { PlayerController = controller, ViewportClient = viewport }
@@ -198,6 +210,8 @@ local gun, gifts = false, 0
 local function carrier(body)
     body.CombatComponent = obj { GetDefaultRangedItem = function() return pistol end, GetDefaultRangedStartingAmmo = function() return 36 end }
     body.InventoryComponent = obj { HasItemInCategory = function() return gun end, AddToInventory = function(_, item, source, count) assert(item == pistol and source == 2 and count == 36); gifts = gifts + 1 end }
+    body.IsDead = function(self) return self.dead end
+    body.IsGettingDiablerized = function(self) return self.fed end
     return obj(body)
 end
 controller.Pawn = carrier { K2_GetActorLocation = function() return { X = 0, Y = 0, Z = 0 } end }; steps(9); assert(bots == 5, "must add bots once")
@@ -220,6 +234,7 @@ for i = 2, 6 do
     local bot = game.LocalPlayers[i].PlayerController
     assert(bot.TargetDownedAudioEvent == silence and bot.DeathNotifierAkAudioEvent == silence, "must hush the notices of the bots")
     assert(bot.Pawn.HitEnemyAudioEvent == silence and bot.Pawn.HalfHealthBreakAudioEvent == silence, "must hush the hits of the bots")
+    assert(bot.Pawn.TakeDamageAkComp.volume == 0, "must hush the pain of the bots")
 end
 local looks = require("looks")
 for _, look in ipairs(outfits) do
@@ -245,7 +260,7 @@ assert(state.HolyIncense.WaveComponent.CurrentCircumference == 1000000, "must gi
 press(2); steps(1); assert(bots == 7, "must create the bots little by little"); steps(3); assert(bots == 10 and weapons == 10)
 assert(gases == 1, "must keep the red gas that exists")
 tutorialMode = false; press(2); assert(bots == 10, "other game modes cannot add bots"); tutorialMode = true
-press(3); assert(commands[3] == "open /Game/Generated/WorldStreaming/ML_Prague_Streamed?game=Tutorial")
+covers = 0; press(3); assert(commands[3] == "open /Game/Generated/WorldStreaming/ML_Prague_Streamed?game=Tutorial")
 assert(removed == 10 and #game.LocalPlayers == 1, "bots must leave before the map changes")
 playing = false; map = "World /Game/Generated/WorldStreaming/ML_Prague_Streamed.ML_Prague_Streamed"
 local here = 0
@@ -258,7 +273,9 @@ local destroyed = 0
 state.HolyIncense = obj { K2_DestroyActor = function() destroyed = destroyed + 1 end }
 playing, places = true, {}; steps(1); assert(skipped == 2)
 steps(2); assert(here >= 1000 and unlocked == 0 and bots == 10, "must reach the city before the release"); assert(screen ~= null, "must not show the fall")
+goodbye({ get = function() return screen end }); assert(screen.paused, "must hold the goodbye of the loading screen")
 steps(20); assert(unlocked == 1 and bots == 30, "must release the player once and then add bots"); assert(screen == null and covers == 1, "must take the loading screen away")
+for _, s in ipairs(shown) do assert(s.hidden, "must hide every loading screen") end
 assert(levels() == "easy medium hard", "bots must differ in difficulty")
 assert(gifts == 1, "must not give a gun to who has one")
 assert(not places[here] and next(places), "bots must take other birthplaces")
@@ -270,6 +287,35 @@ steps(12); assert(moved == 0, "must not move a bot the player can see")
 stuck.at = { X = here + 90000, Y = 0 }; steps(9)
 assert(moved == 1, "must move a stuck bot once")
 assert(destroyed == 1 and gases == 2 and state.HolyIncense.WaveComponent.CurrentCircumference == 1000000, "must replace the gas of the map once")
+-- finishing the downed
+local function pawnOf(i) return game.LocalPlayers[i].PlayerController.Pawn end
+local function mindOf(i) return game.LocalPlayers[i].PlayerController.LocalAIController end
+for i = 2, 21 do local p = pawnOf(i); p.dead, p.at = true, { X = i * 100000, Y = 0 } end
+local hunter, other, prey = pawnOf(2), pawnOf(3), pawnOf(4)
+hunter.dead, other.dead, prey.dead = false, false, false
+prey.at = { X = 0, Y = 50000 }; hunter.at = { X = 1000, Y = 50000 }; other.at = { X = 2000, Y = 50000 }
+steps(1); assert(mindOf(2).walks == 0, "must leave standing players alone")
+prey.bIsDowned = true; steps(2)
+assert(mindOf(2).walks > 0 and mindOf(3).walks == 0, "only the closest bot must go")
+assert(not mindOf(2).running and mindOf(3).running, "the others must keep fighting")
+hunter.at = { X = 100, Y = 50000 }; steps(2); assert(mindOf(2).bites == 1, "must start the diablerie once it gets there")
+steps(20); assert(mindOf(2).bites == 1 and not mindOf(2).running, "must not interrupt the diablerie")
+prey.dead = true; steps(2); assert(mindOf(2).running == fight, "must go back to fighting afterwards")
+prey.dead, prey.fed = false, false
+hunter.at, other.at = { X = 1000, Y = 50000 }, { X = 1, Y = 1 }
+local walks, back = mindOf(2).walks, false
+for _ = 1, 14 do
+    hunter.at.X = hunter.at.X == 1000 and 1200 or 1000; steps(1)
+    if mindOf(2).walks > walks and mindOf(2).running then back = true end
+end
+assert(prey.at.Y == 50000, "must not move the downed")
+assert(back, "must give up when it cannot get there")
+prey.dead = true; steps(2); other.at = { X = 2000, Y = 50000 }
+hunter.bIsDowned = true; local walked = mindOf(3).walks; steps(2); assert(mindOf(3).walks > walked, "a downed bot must be finished by another")
+hunter.dead = true; steps(2); other.dead = true
+other.dead, other.at = false, { X = 0, Y = 0 }; controller.Pawn.bIsDowned = true; here = 100; steps(2)
+assert(mindOf(3).bites == 1 and controller.Pawn.fed, "must finish the player too")
+controller.Pawn.dead = true; steps(2); assert(mindOf(3).running == fight, "must fight again after finishing the player")
 map = "World /Game/ML_Boot"; steps(1); game.LocalPlayers = {}; travel = "hub"; steps(2)
 assert(travel and #commands == 3, "must keep the request until the player exists")
 game.LocalPlayers[1] = obj { PlayerController = controller }; steps(3)
