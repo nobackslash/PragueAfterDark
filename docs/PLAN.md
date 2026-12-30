@@ -28,7 +28,8 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 **Tested in the game (2026-12-30)**
 - The game opens without anti-cheat, plays the tutorial, and loads the hub and the arena.
 - It asks our server for the regions, the client version and the login queue. Then the mod opened the hub, which may have cut the login short. No player data was requested, so the level does not reach the game yet.
-- The arena opens empty: bots must be created by a separate call. The function `Server_SpawnBots` on the player controller is complete in the released executable, and the mod calls it, but the number of local players stays at 1. Bots are extra local players made by `UTigerPlayerBotsSubsystem`; the game allows 4 local players by default, so the mod now raises that limit. This alone does not explain why not even 3 bots appear. The reason goes to the log category `LogServerBots`, which the game's settings turn off, so `pad.py` now turns it on (`-LogCmds`). Not tested in the game yet.
+- The arena opens empty: bots are extra local players and must be created by a separate call. `Server_SpawnBots` cannot be used: in the released executable its validation always refuses. `SpawnTutorialBot`, on the tutorial game mode the arena already uses, reaches the same code without that check. The mod now calls it, moves the bots near the player and removes them before changing maps (not tested in the game yet).
+- Prague (F3) closed the game with the same "Couldn't spawn player" as the hub. It now opens with `?game=Tutorial` too (not tested yet).
 - The game also has the options `EnableBotsAsClients=N`, `BotsIgnorePlayer=` and `OnlyBotsAliveEndsMatch=`, read by its battle royale game mode.
 - After the login the game now goes to the hub by itself. This works in the game.
 

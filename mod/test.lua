@@ -5,8 +5,20 @@ local now, loop, keys, queue, logs = 1000, nil, {}, {}, {}
 local function obj(t) t = t or {}; t.IsValid = function() return true end; return t end
 local null = { IsValid = function() return false end }
 local viewport = obj { MaxSplitscreenPlayers = 4 }
-local controller = obj { Server_SpawnBots = function(_, n) bots = bots + n end, Pawn = null }
+local controller = obj { Pawn = null }
 local game = obj { LaunchTutorialNative = function() tutorials = tutorials + 1 end, LocalPlayers = {} }
+
+local moved, removed = 0, 0
+local tutorialMode = true
+local mode = obj {
+    IsA = function() return tutorialMode end,
+    SpawnTutorialBot = function()
+        bots = bots + 1
+        local pawn = obj { K2_TeleportTo = function(_, spot) assert(spot.X and spot.Z == 100); moved = moved + 1; return true end }
+        game.LocalPlayers[#game.LocalPlayers + 1] = obj { PlayerController = obj { Pawn = pawn } }
+    end,
+}
+local statics = obj { RemovePlayer = function() removed = removed + 1; table.remove(game.LocalPlayers) end }
 
 package.preload.UEHelpers = function()
     return {
@@ -15,13 +27,15 @@ package.preload.UEHelpers = function()
             return obj { ExecuteConsoleCommand = function(_, _, c) commands[#commands + 1] = c end }
         end,
         GetGameInstance = function() return game end,
+        GetGameModeBase = function() return mode end,
+        GetGameplayStatics = function() return statics end,
     }
 end
 print = function(s) logs[#logs + 1] = s end
 os.time = function() return now end
 ExecuteInGameThread = function(f) queue[#queue + 1] = f end
 LoopAsync = function(_, f) loop = f end
-FindFirstOf = function() return null end
+StaticFindObject = function() return obj() end
 RegisterKeyBind = function(k, f) keys[k] = f end
 Key = { F1 = 1, F2 = 2, F3 = 3, F4 = 4, F5 = 5 }
 local travel = nil  -- contents of the request file
@@ -42,10 +56,13 @@ press(5); assert(tutorials == 1)
 press(4); assert(commands[1] == "open /Game/Maps/Elysium/ML_Elysium?game=Tutorial")
 press(1); assert(commands[2] == "open /Game/Maps/BenchmarkLevels/Gym_BotArena?game=Tutorial")
 map = "World /Game/Gym_BotArena"; steps(5); assert(bots == 0, "must wait for the pawn")
-controller.Pawn = obj(); steps(5); assert(bots == 5, "must add bots once")
+controller.Pawn = obj { K2_GetActorLocation = function() return { X = 0, Y = 0, Z = 0 } end }; steps(9); assert(bots == 5, "must add bots once")
 assert(viewport.MaxSplitscreenPlayers == 32, "must make room for the bots")
+assert(moved == 5, "must place each bot once")
 press(2); assert(bots == 10)
-press(3); assert(commands[3] == "open /Game/Generated/WorldStreaming/ML_Prague_Streamed")
+tutorialMode = false; press(2); assert(bots == 10, "other game modes cannot add bots"); tutorialMode = true
+press(3); assert(commands[3] == "open /Game/Generated/WorldStreaming/ML_Prague_Streamed?game=Tutorial")
+assert(removed == 10 and #game.LocalPlayers == 1, "bots must leave before the map changes")
 game.LocalPlayers[1] = nil; travel = "hub"; steps(2)
 assert(travel and #commands == 3, "must keep the request until the player exists")
 game.LocalPlayers[1] = obj { PlayerController = controller }; steps(3)

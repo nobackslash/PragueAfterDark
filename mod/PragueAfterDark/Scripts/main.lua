@@ -9,19 +9,21 @@ local UEHelpers = require("UEHelpers")
 local INTERVAL_MS = 2000
 local SPAWN_WAIT = 6     -- seconds in the arena before adding bots
 local BOTS = 5
-local MAX_PLAYERS = 32  -- the game allows 4 local players by default, and bots count
+local MAX_PLAYERS = 32  -- the game allows 8 local players, and bots count
+local DISTANCE = 1500    -- from the player to the new bots, in centimeters
 local TRAVEL_FILE = (os.getenv("TEMP") or ".") .. "\\PragueAfterDark-travel.txt"
 local MAPS = {
     -- The hub's own game mode only accepts players who connect over the network; for a
     -- local player it closes the game ("Couldn't spawn player"). The tutorial mode works.
     hub = "/Game/Maps/Elysium/ML_Elysium?game=Tutorial",
     arena = "/Game/Maps/BenchmarkLevels/Gym_BotArena?game=Tutorial",
-    prague = "/Game/Generated/WorldStreaming/ML_Prague_Streamed",
+    prague = "/Game/Generated/WorldStreaming/ML_Prague_Streamed?game=Tutorial",
 }
 
 local lastMap = nil
 local since = 0          -- when the current map was first seen
 local botsAdded = false
+local placed = 1         -- local players already in place; the first is the person playing
 local waiting = false    -- a step is queued; do not pile up more while the game loads
 
 local function log(text) print("[PragueAfterDark] " .. text .. "\n") end
@@ -41,6 +43,15 @@ local function human()
     return valid(player) and valid(player.PlayerController) and player.PlayerController or nil
 end
 
+-- Bots would follow the player to the next map, so they leave first.
+local function removeBots()
+    local game = UEHelpers.GetGameInstance()
+    for i = #game.LocalPlayers, 2, -1 do
+        local bot = game.LocalPlayers[i].PlayerController
+        if valid(bot) then UEHelpers.GetGameplayStatics():RemovePlayer(bot, true) end
+    end
+end
+
 local function openMap(name)
     local world, player = UEHelpers.GetWorld(), human()
     local system = UEHelpers.GetKismetSystemLibrary()
@@ -49,30 +60,45 @@ local function openMap(name)
         return false
     end
     log("opening: " .. name)
+    removeBots()
     system:ExecuteConsoleCommand(world, "open " .. MAPS[name], player)
     return true
 end
 
+-- Server_SpawnBots is locked in the released game (its check always refuses), but the
+-- tutorial game mode, which the arena uses, can still create one bot at a time.
 local function addBots()
-    local player = human()
-    if not (player and valid(player.Pawn)) then
+    local player, mode = human(), UEHelpers.GetGameModeBase()
+    if not (player and valid(player.Pawn) and valid(mode)) then
         log("not ready to add bots")
         return false
     end
-    local game = UEHelpers.GetGameInstance()
-    local before = #game.LocalPlayers
-    local viewport = game.LocalPlayers[1].ViewportClient
-    if valid(viewport) then
-        log("local player limit: " .. tostring(viewport.MaxSplitscreenPlayers) .. " -> " .. MAX_PLAYERS)
-        viewport.MaxSplitscreenPlayers = MAX_PLAYERS
-    else
-        log("no viewport: the player limit was not changed")
+    if not mode:IsA(StaticFindObject("/Script/Tiger.TigerTutorialGameMode")) then
+        log("this map's game mode cannot add bots")
+        return true
     end
-    log("bot module: " .. (valid(FindFirstOf("TigerPlayerBotsSubsystem")) and "found" or "missing"))
-    log("adding " .. BOTS .. " bots")
-    player:Server_SpawnBots(BOTS)
-    log("local players: " .. before .. " -> " .. #game.LocalPlayers)
+    local players = UEHelpers.GetGameInstance().LocalPlayers
+    local viewport = players[1].ViewportClient
+    if valid(viewport) then viewport.MaxSplitscreenPlayers = MAX_PLAYERS end
+    local before = #players
+    for _ = 1, BOTS do mode:SpawnTutorialBot() end
+    log("local players: " .. before .. " -> " .. #UEHelpers.GetGameInstance().LocalPlayers)
     return true
+end
+
+-- Puts each new bot in a circle around the player, once its body exists.
+local function placeBots()
+    local game = UEHelpers.GetGameInstance()
+    if not valid(game) or #game.LocalPlayers <= placed then return end
+    local player = human()
+    if not (player and valid(player.Pawn)) then return end
+    local bot = game.LocalPlayers[placed + 1].PlayerController
+    if not (valid(bot) and valid(bot.Pawn)) then return end
+    local center, angle = player.Pawn:K2_GetActorLocation(), placed * 2 * math.pi / BOTS
+    local spot = { X = center.X + DISTANCE * math.cos(angle), Y = center.Y + DISTANCE * math.sin(angle), Z = center.Z + 100 }
+    local moved = bot.Pawn:K2_TeleportTo(spot, { Pitch = 0, Yaw = 0, Roll = 0 })
+    log("bot " .. placed .. " placed near the player: " .. tostring(moved))
+    placed = placed + 1
 end
 
 local function startTutorial()
@@ -94,13 +120,15 @@ end
 local function step()
     local map = currentMap()
     if map ~= lastMap then
-        lastMap, since, botsAdded = map, os.time(), false
+        lastMap, since, botsAdded, placed = map, os.time(), false, 1
         log("map: " .. map)
     end
     if not botsAdded and os.time() - since >= SPAWN_WAIT and map:find("gym_botarena", 1, true) then
+        botsAdded = true  -- even if it fails halfway, so bots do not pile up
         botsAdded = addBots()
     end
     travel()
+    placeBots()
 end
 
 local function guarded(callback, ...)
