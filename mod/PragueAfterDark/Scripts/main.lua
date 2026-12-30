@@ -1,5 +1,5 @@
 -- PragueAfterDark: shortcuts to places in the offline game (runs on UE4SS).
---   F1 bot arena   F2 add bots   F3 Prague   F4 hub   F5 tutorial
+--   F1 bot arena   F2 add bots   F3 Prague   F4 hub   F5 tutorial   F6 bot difficulty
 -- The game logs in to the local server by itself. When it asks for a place to play,
 -- the server leaves the map's name in TRAVEL_FILE and this mod opens it.
 -- Game functions are only called on the game thread, once per timer step.
@@ -17,6 +17,13 @@ local STUCK_WAIT = 14    -- seconds a bot may stay in one place in the city
 local FAR = 4000         -- bots closer to the player than this are never moved, in centimeters
 local DISTANCE = 1500    -- from the player to the new bots, in centimeters
 local TRAVEL_FILE = (os.getenv("TEMP") or ".") .. "\\PragueAfterDark-travel.txt"
+-- Exists once the training video was shown; it stays next to the game's own saved files.
+local VIDEO_FILE = (os.getenv("LOCALAPPDATA") or ".") .. "\\Tiger\\Saved\\PragueAfterDark-video-seen.txt"
+local DIFFICULTIES = { 0.3, 0.6, 1 }  -- the game goes from 0 (the tutorial's bots) to 1
+local TUTORIAL_MODE = "/Game/GameBlueprints/Tutorial/TBP_TutorialGameMode.Default__TBP_TutorialGameMode_C"
+local GAME_MODE, GAME_MODE_INDEX = "br_solo", 0  -- the one the server offers
+local HUB_MODE = "/Game/GameBlueprints/Elysium/TBP_ElysiumGameMode.Default__TBP_ElysiumGameMode_C"
+local PARTS = { "HUDClass", "PlayerControllerClass", "PlayerStateClass", "GameStateClass", "DefaultPawnClass" }
 local MAPS = {
     -- The hub's own game mode only accepts players who connect over the network; for a
     -- local player it closes the game ("Couldn't spawn player"). The tutorial mode works.
@@ -38,6 +45,10 @@ local movieSkipped = false
 local arrivedAt = nil    -- when the player was taken to a street in Prague
 local ownGas = false     -- this map already has our red gas
 local released = false   -- the player can move in Prague
+local difficulty = 2     -- position in DIFFICULTIES
+local videoPending = false -- the training video was still to be shown
+local searching = false   -- a match was asked for since the player became ready
+local hubIncomplete = false -- the hub was opened before its own parts were loaded
 
 local function log(text) print("[PragueAfterDark] " .. text .. "\n") end
 
@@ -80,6 +91,37 @@ local function removeBots()
     end
 end
 
+-- The hub runs on the tutorial mode, which would bring the interface of a match. Giving that
+-- mode the hub's own parts brings the hub's menus; every other map gets the original parts.
+-- The two modes swap parts, because the game deletes from memory a part that no mode holds.
+-- The game only loads the hub's parts together with the hub, so the first visit opens it twice.
+local function chooseParts(name)
+    local mode, hub = StaticFindObject(TUTORIAL_MODE), StaticFindObject(HUB_MODE)
+    if not (valid(mode) and valid(hub)) then
+        hubIncomplete = name == "hub"
+        return log("interface not loaded yet")
+    end
+    hubIncomplete = false
+    local inHub = mode.HUDClass:GetFullName():find("TBP_ElysiumHUD", 1, true) ~= nil
+    if inHub ~= (name == "hub") then
+        for _, part in ipairs(PARTS) do mode[part], hub[part] = hub[part], mode[part] end
+    end
+    log("interface: " .. mode.HUDClass:GetFullName())
+end
+
+local function hubState()
+    local player = human()
+    local state = player and player.PlayerState
+    if valid(state) and state:IsA(StaticFindObject("/Script/Tiger.TigerElysiumPlayerState")) then return state end
+end
+
+-- When the hub closes, the game announces that the player is no longer ready, and the menu
+-- answers by asking for keys that no longer exist, which closes the game. Nobody may listen.
+local function leaveHub()
+    local state = hubState()
+    if state then state.OnGroupReadyStateChanged:Clear() end
+end
+
 local function openMap(name)
     local world, player = UEHelpers.GetWorld(), human()
     local system = UEHelpers.GetKismetSystemLibrary()
@@ -89,6 +131,8 @@ local function openMap(name)
     end
     log("opening: " .. name)
     removeBots()
+    guarded(chooseParts, name)
+    guarded(leaveHub)
     system:ExecuteConsoleCommand(world, "open " .. MAPS[name], player)
     ownMap, movieSkipped = MAPS[name]:lower():match("^[^?]+"), false
     return true
@@ -105,6 +149,48 @@ local function hideObjectives()
         list:SetVisibility(collapsed)
         log("empty list of objectives hidden")
     end
+end
+
+-- The first match of an account is preceded by a two-minute video. The game forgets that it was
+-- shown when it closes, so a file remembers it. Without the entry, there is no video.
+local function trainingVideo(state)
+    local seen, pending = io.open(VIDEO_FILE, "r"), valid(state.TrainingVideoGrimoireEntry)
+    if seen then
+        seen:close()
+        if pending then state.TrainingVideoGrimoireEntry = nil end
+    elseif pending then
+        videoPending = true
+    elseif videoPending then  -- the game has just shown it
+        videoPending = false
+        local file = io.open(VIDEO_FILE, "w")
+        if file then
+            file:write("seen\n")
+            file:close()
+            log("training video shown; it will not come back")
+        end
+    end
+end
+
+-- In the hub, the button that says the player is ready only tells the server, whose hub mode
+-- would start the search. Here the mod starts it; the game then asks our server for a match.
+-- The tutorial mode also brings the counter of players and kills, which belongs to matches.
+local function runHub()
+    if not (onOwnMap() and ownMap:find("ml_elysium", 1, true)) then return end
+    for _, counter in ipairs(FindAllOf("TBP_UI_GameStateTimer_C") or {}) do
+        if valid(counter) and counter:IsInViewport() and counter:GetVisibility() ~= 1 then
+            counter:SetVisibility(1)
+            log("match counter hidden in the hub")
+        end
+    end
+    local state = hubState()
+    if not state then return end
+    trainingVideo(state)
+    local ready = state.bIsReadyForMatchmaking
+    if ready and not searching then
+        log("looking for a match")
+        UEHelpers.GetGameInstance():FindMatch(GAME_MODE, GAME_MODE_INDEX)
+    end
+    searching = ready
 end
 
 -- The tutorial takes place inside Prague: its missions wait there for the tutorial mode to
@@ -179,11 +265,13 @@ local function enterCity()
 end
 
 -- The tutorial mode plays its opening movie on every map. This ends it the way the game's
--- own skip key does, so the mode goes on normally. The real tutorial keeps its movie.
+-- own skip key does, so the mode goes on normally. The real tutorial keeps its movie. In the
+-- hub it plays once more after the title screen; other videos, such as the menus', stay.
 local function skipMovie()
-    if movieSkipped or not onOwnMap() then return end
+    if not onOwnMap() then return end
     for _, movie in ipairs(FindAllOf("TBP_UI_MoviePlayer_C") or {}) do
-        if valid(movie) and movie:IsInViewport() and movie.AnimaticPlayer:IsPlaying() then
+        if valid(movie) and movie:IsInViewport() and movie.AnimaticPlayer:IsPlaying()
+            and valid(movie.MovieFile) and movie.MovieFile:GetFullName():find("V_TUTORIAL_INTRO", 1, true) then
             movieSkipped = true
             guarded(silenceTutorial)
             movie:CancelPlayback()
@@ -222,6 +310,7 @@ local function addBots()
     guarded(addGas)
     local before = #players
     firstBot = firstBot or before + 1
+    mode.BotDifficulty = DIFFICULTIES[difficulty]
     for _ = 1, BOTS do mode:SpawnTutorialBot() end
     log("local players: " .. before .. " -> " .. #UEHelpers.GetGameInstance().LocalPlayers)
     return true
@@ -280,6 +369,7 @@ local function guideBots()
             end
             local mind = bot.LocalAIController
             if valid(mind) and valid(mind.BehaviorTree) then
+                mind.BotDifficulty = DIFFICULTIES[difficulty]
                 local running = mind:RunBehaviorTree(mind.BehaviorTree)
                 if not awake[i] then
                     awake[i] = true
@@ -290,11 +380,18 @@ local function guideBots()
     end
 end
 
+local function changeDifficulty()
+    difficulty = difficulty % #DIFFICULTIES + 1
+    log("bot difficulty: " .. DIFFICULTIES[difficulty])  -- guideBots passes it on
+end
+
 local function startTutorial()
     local game = UEHelpers.GetGameInstance()
     if not valid(game) then return log("not ready to start the tutorial") end
     log("starting the tutorial")
     ownMap = nil
+    guarded(chooseParts, "tutorial")
+    guarded(leaveHub)
     game:LaunchTutorialNative()
 end
 
@@ -312,7 +409,7 @@ local function step()
     if map ~= lastMap then
         lastMap, since, botsAdded = map, os.time(), false
         firstBot, placed, awake, armed, still = nil, 0, {}, {}, {}
-        arrivedAt, released, ownGas = nil, false, false
+        arrivedAt, released, ownGas, searching = nil, false, false, false
         log("map: " .. map)
     end
     guarded(enterCity)
@@ -321,8 +418,10 @@ local function step()
         botsAdded = true  -- even if it fails halfway, so bots do not pile up
         botsAdded = addBots()
     end
+    if hubIncomplete and onOwnMap() then openMap("hub") end
     travel()
     guarded(hideObjectives)
+    guarded(runHub)
     guideBots()
 end
 
@@ -352,8 +451,11 @@ end
 
 bind(Key.F1, openMap, "arena")
 bind(Key.F2, addBots)
-bind(Key.F3, openMap, "prague")
+bind(Key.F3, function()
+    if not hubState() then openMap("prague") end  -- in the hub, F3 is the game's friends menu
+end)
 bind(Key.F4, openMap, "hub")
 bind(Key.F5, startTutorial)
+bind(Key.F6, changeDifficulty)
 
-log("loaded (F1 bot arena, F2 add bots, F3 Prague, F4 hub, F5 tutorial)")
+log("loaded (F1 bot arena, F2 add bots, F3 Prague, F4 hub, F5 tutorial, F6 bot difficulty)")

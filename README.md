@@ -8,7 +8,7 @@ A fan project to play **Vampire: The Masquerade - Bloodhunt** offline with real 
 
 The official servers shut down on April 28, 2026. The idea is a local server that takes over their role.
 
-> **Work in progress.** The game opens offline, and the tutorial, the hub and the arena load, and the arena has bots that fight. XP and saving do not work in the game yet.
+> **Work in progress.** The game opens offline, and the tutorial, the hub and the arena load, and the arena and Prague have bots that fight. The hub has its original menus, and its play button opens a match in Prague. XP and saving do not work in the game yet.
 
 ## Status
 
@@ -19,12 +19,13 @@ The official servers shut down on April 28, 2026. The idea is a local server tha
 | Answers to the game (login, configuration, characters) | Partly tested: the game accepts the first ones |
 | Mod that leads to the tutorial, the hub and the arena | Works in the game |
 | Bots in the arena | Work: they walk, run and shoot at each other and at you |
-| Matchmaking button | To do |
+| Hub menus | The original ones open; several still have no content (shop, season, challenges) |
+| Matchmaking button | Works: the hub's Q opens Prague with bots |
 | Installer (UE4SS and game configuration) | Works; undo tested only on an install without playing |
 | End-of-match report (mod) | To do |
 | Items, characters and season | To do |
 | Steam achievements | Under investigation |
-| Prague with bots | Opens on a random street with 5 bots; playing there not tested yet |
+| Prague with bots | Opens on a random street with 5 bots that fight; no civilians or soldiers yet |
 | Battle royale rules | Under investigation |
 
 The plan and the findings are in [docs/PLAN.md](docs/PLAN.md).
@@ -87,9 +88,10 @@ If the game asks for an account, do not use a real password: nothing checks it.
 |---|---|
 | F1 | Opens the arena; 5 bots should appear after a few seconds |
 | F2 | Adds 5 more bots |
-| F3 | Opens Prague on a random street; 5 bots appear after a few seconds |
+| F3 | Opens Prague on a random street; 5 bots appear after a few seconds. In the hub, F3 is the game's friends menu: use Q there |
 | F4 | Opens the hub |
 | F5 | Starts the tutorial |
+| F6 | Changes how well the bots fight: easy, normal (default) or hard. Nothing shows on screen, and it goes back to normal when the game closes |
 
 ### Tests
 

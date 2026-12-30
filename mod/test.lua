@@ -76,28 +76,54 @@ LoopAsync = function(_, f) loops[#loops + 1] = f end
 local custom
 RegisterCustomProperty = function(p) custom = p end
 PropertyTypes = { FloatProperty = {} }
-local playing, skipped = false, 0
+local playing, skipped, movieName = false, 0, "FileMediaSource V_TUTORIAL_INTRO_01_EN"
 local movies = {
     obj { IsInViewport = function() return false end, CancelPlayback = function() error("closed movie") end },
     obj {
         IsInViewport = function() return true end,
+        MovieFile = obj { GetFullName = function() return movieName end },
         AnimaticPlayer = obj { IsPlaying = function() return playing end },
         CancelPlayback = function() assert(not listening, "must silence the tutorial before the movie ends"); skipped = skipped + 1; playing = false end,
     },
 }
 local starts = {}
+local counter = obj { visible = 0, IsInViewport = function() return true end, GetVisibility = function(self) return self.visible end, SetVisibility = function(self, v) self.visible = v end }
+local searches = {}
+game.FindMatch = function(_, id, index) searches[#searches + 1] = id .. index end
 for i, x in ipairs({ 9000, 1000, 5000 }) do
     starts[i] = obj { K2_GetActorLocation = function() return { X = x, Y = 0, Z = 50 } end }
 end
 FindAllOf = function(class)
     if class == "TBP_PlayerStart_C" then return starts end
+    if class == "TBP_UI_GameStateTimer_C" then return { counter } end
     assert(class == "TBP_UI_MoviePlayer_C"); return movies
 end
-StaticFindObject = function() return obj() end
+local function class(n) return obj { GetFullName = function() return n end } end
+local function parts(n)
+    return obj { HUDClass = class(n), PlayerControllerClass = class(n), PlayerStateClass = class(n), GameStateClass = class(n), DefaultPawnClass = class(n) }
+end
+local tutorialClass, hubClass = parts("match"), parts("TBP_ElysiumHUD")
+local loaded = false
+StaticFindObject = function(path)
+    if path:find("Default__TBP") and not loaded then return null end
+    return path:find("Default__TBP_Tutorial") and tutorialClass or path:find("Default__TBP_Elysium") and hubClass or obj()
+end
+local function interface()
+    local now, other = tutorialClass.HUDClass.GetFullName(), hubClass.HUDClass.GetFullName()
+    assert(now ~= other, "each part needs an owner")
+    return now == "match" and now or "hub"
+end
 RegisterKeyBind = function(k, f) keys[k] = f end
-Key = { F1 = 1, F2 = 2, F3 = 3, F4 = 4, F5 = 5 }
+Key = { F1 = 1, F2 = 2, F3 = 3, F4 = 4, F5 = 5, F6 = 6 }
 local travel = nil  -- contents of the request file
-io.open = function() return travel and { read = function() return travel end, close = function() end } end
+local videoSeen = false
+io.open = function(path, mode)
+    if path:find("video") then
+        if mode == "w" then return { write = function() videoSeen = true end, close = function() end } end
+        return videoSeen and { close = function() end } or nil
+    end
+    return travel and { read = function() return travel end, close = function() end }
+end
 os.remove = function() travel = nil end
 dofile(folder .. "/PragueAfterDark/Scripts/main.lua")
 
@@ -111,9 +137,24 @@ assert(#queue == #loops, "must not pile up steps while loading"); flush()
 steps(60); assert(tutorials == 0 and #commands == 0, "must leave the login alone")
 press(4); assert(#commands == 0, "must wait for the player")
 game.LocalPlayers[1] = obj { PlayerController = controller, ViewportClient = viewport }
-press(5); assert(tutorials == 1)
-press(4); assert(commands[1] == "open /Game/Maps/Elysium/ML_Elysium?game=Tutorial")
-press(1); assert(commands[2] == "open /Game/Maps/BenchmarkLevels/Gym_BotArena?game=Tutorial")
+press(4); assert(commands[1] == "open /Game/Maps/Elysium/ML_Elysium?game=Tutorial"); steps(3); assert(#commands == 1, "must wait for the hub")
+map, loaded = "World /Game/Maps/Elysium/ML_Elysium.ML_Elysium", true
+steps(3); assert(#commands == 2 and commands[2] == commands[1], "must open the hub again, once, with its own interface")
+local cleared = 0
+controller.PlayerState = obj { OnGroupReadyStateChanged = { Clear = function() cleared = cleared + 1 end }, IsA = function() return map:find("ML_Elysium") ~= nil end, bIsReadyForMatchmaking = false, TrainingVideoGrimoireEntry = obj() }
+steps(2); assert(controller.PlayerState.TrainingVideoGrimoireEntry and not videoSeen, "must show the video the first time")
+controller.PlayerState.TrainingVideoGrimoireEntry = nil; steps(1); assert(videoSeen, "must remember the video")
+controller.PlayerState.TrainingVideoGrimoireEntry = obj(); steps(1); assert(not controller.PlayerState.TrainingVideoGrimoireEntry, "must not repeat the video")
+assert(counter.visible == 1 and #searches == 0, "must hide the counter of matches and wait")
+controller.PlayerState.bIsReadyForMatchmaking = true; steps(3); assert(#searches == 1 and searches[1] == "br_solo0", "must look for a match once")
+controller.PlayerState.bIsReadyForMatchmaking = false; steps(1); controller.PlayerState.bIsReadyForMatchmaking = true; steps(1); assert(#searches == 2)
+counter.visible = 0
+assert(interface() == "hub"); local before = #commands
+press(3); assert(cleared == 0 and #commands == before, "F3 belongs to the friends menu in the hub")
+press(5); assert(cleared == 1, "must silence the hub before leaving"); assert(tutorials == 1 and interface() == "match")
+map, commands, hidden, listening, skipped = "World /Game/ML_Boot", {}, 0, true, 0; objectives.visibility = 0; steps(1)
+press(4); assert(commands[1] == "open /Game/Maps/Elysium/ML_Elysium?game=Tutorial"); assert(interface() == "hub", "the hub needs its own interface")
+press(1); assert(interface() == "match", "other maps need the original interface"); assert(commands[2] == "open /Game/Maps/BenchmarkLevels/Gym_BotArena?game=Tutorial")
 map = "World /Game/ML_Prague"
 game.LocalPlayers[2] = obj { PlayerController = obj { Pawn = obj(), LocalAIController = newMind() } }
 steps(3); assert(not minds[1].running and moved == 0, "must leave the tutorial's own bots alone")
@@ -122,11 +163,14 @@ playing = true; steps(2); assert(skipped == 0, "must not skip a movie on another
 assert(hidden == 0, "must keep the objectives of the real tutorial"); assert(listening, "must keep the missions of the real tutorial")
 map = "World /Game/Maps/BenchmarkLevels/Gym_BotArena.Gym_BotArena"; playing = false; steps(1); assert(skipped == 0, "must wait for the movie to start")
 playing = true; steps(4); assert(skipped == 1, "must skip the opening movie once"); assert(hidden == 1 and objectives.visibility == 1, "must hide the empty objectives once"); assert(bots == 0, "must wait for the pawn")
-playing = true; steps(1); assert(skipped == 1, "must leave later movies alone")
+movieName = "FileMediaSource V_TUTORIAL_TRAINING_01_EN"; playing = true; steps(1); assert(skipped == 1, "must leave other movies alone"); playing = false; movieName = "FileMediaSource V_TUTORIAL_INTRO_01_EN"
 controller.Pawn = obj { K2_GetActorLocation = function() return { X = 0, Y = 0, Z = 0 } end }; steps(9); assert(bots == 5, "must add bots once")
 assert(viewport.MaxSplitscreenPlayers == 32, "must make room for the bots")
 assert(moved == 5, "must place each bot once")
 for _, m in ipairs(minds) do assert(m.running == fight, "must give each bot the fighting behavior") end
+assert(mode.BotDifficulty == 0.6 and minds[1].BotDifficulty == 0.6, "must raise the difficulty of the bots")
+press(6); steps(1); assert(minds[1].BotDifficulty == 1); press(6); steps(1); assert(minds[1].BotDifficulty == 0.3); press(6)
+assert(counter.visible == 0 and #searches == 2, "must leave matches alone")
 assert(weapons == 5 and equipped == 5, "must arm each bot once")
 assert(gases == 1 and state.HolyIncense.hidden, "must create the hidden red gas")
 assert(state.HolyIncense.WaveComponent.CurrentCircumference == 1000000, "must give the gas a size")

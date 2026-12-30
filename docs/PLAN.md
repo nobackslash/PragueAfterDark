@@ -16,12 +16,13 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - [x] First test with the game: tutorial, hub and arena load
 - [x] Bots in the arena
 - [x] Let the game finish its own login
-- [ ] Open the hub and matches when the game asks for them (matchmaking button)
+- [x] Open the hub and matches when the game asks for them (matchmaking button)
 - [ ] Check whether achievements unlock on their own
 - [ ] Report the end of a match to the server
 - [ ] Items, characters, archetypes and season
 - [ ] Read the maps and blueprints that use Oodle compression
-- [ ] Prague and battle royale with bots (may not be feasible)
+- [x] Prague with bots
+- [ ] Battle royale rules: survivors, closing gas, end of match, civilians and soldiers
 
 ## Findings
 
@@ -47,7 +48,14 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - The game then crashed reading the characters: `CharacterAppearance` must hold a `PersistentAppearance` object, because the game uses an unset pointer when it is missing. Fixed: the login now completes.
 - The game then opens a WebSocket at `/push/ws`. When refused, it shows a network error (`SRV:00000000`). It sends `GameClientRegisterReq` and expects `RegisterRsp`, then sends `GameClientHeartbeatReq` (`server/push.py`). The game now accepts the channel.
 - At the same time it asks for a place with `/session/sessions/placements`. `partysession` is the hub. The real answer is a `Matched` push with the address of a match server, which does not exist offline, so our server leaves the map's name in a temporary file and the mod opens it. This works in the game.
-- The hub with its own game mode closes the game with "Couldn't spawn player" (`SRV`, id 1). Its `Login` only accepts players registered by the network step before it (`PreLogin`), which a local player never goes through, so no server reply can fix it. A `?GameSessionToken=` made no difference. The hub is opened with `?game=Tutorial` instead, which may lack the hub's own menus (play button). Idea to test: give the tutorial mode the hub's interface through the mod.
+- The hub with its own game mode closes the game with "Couldn't spawn player" (`SRV`, id 1). Its `Login` only accepts players registered by the network step before it (`PreLogin`), which a local player never goes through, so no server reply can fix it. A `?GameSessionToken=` made no difference. The hub is opened with `?game=Tutorial` instead, and the mod swaps the interface, controller, player state, game state and pawn classes between the two modes' default objects. This brings the hub's original menus. The classes are swapped, not copied: the game deletes a class that no mode holds, and that closed the game on the next map.
+- The hub's classes are only in memory after its first load, so the mod opens the hub twice at the first visit.
+- Q in the hub only marks the player as ready; the mod then calls the game's own `FindMatch`, and the request, `Matched` push and map change follow as usual. Tested in the game: hub, Prague, hub and Prague again.
+- Leaving the hub closed the game: it announces that the player is no longer ready, and the menu answers by asking for the keys of a controller without input (`GetKeysForAction`). The mod clears the listeners of `OnGroupReadyStateChanged` before leaving.
+- The first Q shows the game's two-minute rules video. The game forgets it was shown, so the mod keeps a file next to the game's saved files and the video plays only once.
+- The mode card was locked as "group too large" because the group size field is `GroupSize`, not `GroupingMode`.
+- The tutorial's bots have difficulty 0; the game's setting is 1. The mod uses 0.6 (F6 changes it). In the arena they downed a player standing still within seconds. Not measured in Prague.
+- The server keeps the character's looks (`/player/characters/N/data`) and the tests cover it, but the game has not been seen sending them yet.
 
 Everything below comes from reading the game files. It shows what exists, not that it works.
 

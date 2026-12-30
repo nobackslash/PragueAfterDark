@@ -8,7 +8,7 @@ Projeto de fã para jogar **Vampire: The Masquerade - Bloodhunt** offline, com p
 
 Os servidores oficiais fecharam em 28/04/2026. A ideia é um servidor local que assuma o papel deles.
 
-> **Em desenvolvimento.** O jogo abre offline, e o tutorial, o hub e a arena carregam, e a arena tem bots que lutam. XP e gravação ainda não funcionam no jogo.
+> **Em desenvolvimento.** O jogo abre offline, e o tutorial, o hub e a arena carregam, e a arena e Praga têm bots que lutam. O hub tem os menus originais, e o botão de jogar abre uma partida em Praga. XP e gravação ainda não funcionam no jogo.
 
 ## Situação
 
@@ -19,12 +19,13 @@ Os servidores oficiais fecharam em 28/04/2026. A ideia é um servidor local que 
 | Respostas ao jogo (login, configurações, personagens) | Testado em parte: o jogo aceita as primeiras |
 | Mod que leva ao tutorial, ao hub e à arena | Funciona no jogo |
 | Bots na arena | Funcionam: andam, correm e atiram entre si e em você |
-| Botão de matchmaking | A fazer |
+| Menus do hub | Os originais abrem; vários ainda sem conteúdo (loja, temporada, desafios) |
+| Botão de matchmaking | Funciona: o Q do hub abre Praga com bots |
 | Instalador (UE4SS e configuração do jogo) | Funciona; desfazer testado só numa instalação sem jogar |
 | Aviso de fim de partida (mod) | A fazer |
 | Itens, personagens e temporada | A fazer |
 | Conquistas da Steam | Em investigação |
-| Praga com bots | Abre numa rua aleatória com 5 bots; falta testar jogando |
+| Praga com bots | Abre numa rua aleatória com 5 bots que lutam; ainda sem civis nem soldados |
 | Regras de battle royale | Em investigação |
 
 O plano e as descobertas estão em [docs/PLAN.md](docs/PLAN.md) (em inglês).
@@ -87,9 +88,10 @@ Se o jogo pedir uma conta, não use uma senha de verdade: nada confere a senha.
 |---|---|
 | F1 | Abre a arena; 5 bots devem aparecer após alguns segundos |
 | F2 | Adiciona mais 5 bots |
-| F3 | Abre Praga numa rua aleatória; 5 bots aparecem após alguns segundos |
+| F3 | Abre Praga numa rua aleatória; 5 bots aparecem após alguns segundos. No hub, o F3 é o menu de amigos do jogo: use o Q lá |
 | F4 | Abre o hub |
 | F5 | Inicia o tutorial |
+| F6 | Muda o nível dos bots: fácil, normal (padrão) ou difícil. Nada aparece na tela, e volta ao normal ao fechar o jogo |
 
 ### Testes
 

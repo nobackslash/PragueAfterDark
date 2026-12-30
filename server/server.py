@@ -21,7 +21,7 @@ from pathlib import Path
 import push
 import qos
 from profiles import Profiles
-from responses import PLAYER, QOS_PORT, respond
+from responses import character_update, PLAYER, QOS_PORT, respond
 
 FOLDER = Path(__file__).resolve().parent
 MAX_LOG = 20 * 1024 * 1024
@@ -69,6 +69,13 @@ class Handler(BaseHTTPRequestHandler):
             return 404, {"error": "unknown route"}
         if self.command == "POST" and path.startswith("/session/sessions/placements"):
             self.server.travel(None if path.endswith("/cancel") else json.loads(body))
+        change = character_update(path, body) if self.command in ("POST", "PUT", "PATCH") else None
+        if change:
+            number, action, data = change
+            if action == "data":
+                profiles.save_character(PLAYER, number, data)
+            else:
+                profiles.use_character(PLAYER, number)
         response, known = respond(path, query, profiles.get(PLAYER))
         if not known:
             self.server.log(f"NO RULE: {self.command} {path}")
@@ -145,7 +152,7 @@ class Server(ThreadingHTTPServer):
             return
         # The game calls the hub a "party session"; anything else is a match.
         kind = next((v for k, v in request.items() if k.lower() == "sessiontype"), "")
-        self.travel_file.write_text("hub" if kind == "partysession" else "arena", encoding="ascii")
+        self.travel_file.write_text("hub" if kind == "partysession" else "prague", encoding="ascii")
 
 
 def main():

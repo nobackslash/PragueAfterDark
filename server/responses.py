@@ -34,12 +34,40 @@ def ok(**fields):
 
 # ---- Player ----
 
-def character(number):
+def character(number, profile):
+    saved = profile["characters"].get(number, {"data": None, "last_used": 0})
     # With an empty appearance, the game fills in the archetype's starter look.
     # PersistentAppearance must be there: the game crashes when it is missing.
     data = {"ArchetypeType": f"ETigerPowerKitType::{ARCHETYPES[number - 1]}",
             "CharacterAppearance": {"PersistentAppearance": {}}, "SelectedPerks": []}
-    return {"CharacterId": number, "Data": json.dumps(data), "LastUsedAt": 0}
+    return {"CharacterId": number, "Data": saved["data"] or json.dumps(data), "LastUsedAt": saved["last_used"]}
+
+
+def _field(data, name):
+    """The game writes "characterData" where its own structures say "CharacterData"."""
+    if isinstance(data, dict):
+        return next((v for k, v in data.items() if k.lower() == name.lower()), None)
+
+
+def character_update(path, body):
+    """Return (number, action, data) if the request changes a character. The action is "data" or "lastUse"."""
+    parts = path.rstrip("/").split("/")[-4:]
+    if len(parts) != 4 or parts[:2] != ["player", "characters"] or not parts[2].isdecimal():
+        return None
+    number, action = int(parts[2]), parts[3]
+    if not 1 <= number <= len(ARCHETYPES):
+        return None
+    if action == "lastUse":
+        return number, action, None
+    try:
+        data = _field(json.loads(body), "CharacterData")
+    except ValueError:
+        return None
+    # A character without PersistentAppearance would crash the game at the next login.
+    looks = _field(_field(data, "CharacterAppearance"), "PersistentAppearance")
+    if action == "data" and isinstance(looks, dict) and _field(data, "ArchetypeType"):
+        return number, action, data
+    return None
 
 
 def player(profile):
@@ -66,12 +94,12 @@ def player(profile):
     )
 
 
-def characters(rest):
+def characters(rest, profile):
     if not rest:
-        return ok(Characters=[character(i + 1) for i in range(len(ARCHETYPES))])
+        return ok(Characters=[character(i + 1, profile) for i in range(len(ARCHETYPES))])
     number = rest.split("/")[0]
     if number.isdecimal() and 1 <= int(number) <= len(ARCHETYPES):
-        return ok(Character=character(int(number)))
+        return ok(Character=character(int(number), profile))
     return None
 
 
@@ -93,7 +121,8 @@ def game_modes():
         "TileUrl": "",
         "PlayerCount": {"Min": 1, "Max": 1},
         "PlayerLevelRequirement": {"Min": 0, "Max": 1000},
-        "GroupingMode": {"Type": 0, "GroupSize": 1},
+        "GroupMode": 0,
+        "GroupSize": 1,  # with 0 the game locks the mode: "group too big"
         "MatchMode": 0,
         "MatchmakingPlatform": 0,
         "DsSettings": {"Botfilling": {"AutofillEnabled": True, "RefillEnabled": True, "Difficulty": 1}},
@@ -216,7 +245,7 @@ def _route(path, query, profile):
     if c == "/player":
         return player(profile)
     if c == "/player/characters" or c.startswith("/player/characters/"):
-        return characters(c[len("/player/characters"):].strip("/"))
+        return characters(c[len("/player/characters"):].strip("/"), profile)
     if c == "/player/premiumcurrency/balance":
         return ok(Balance=profile["premium_currency"])
     if c == "/tickets/getPlayerInfo":

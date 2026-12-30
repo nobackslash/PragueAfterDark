@@ -100,6 +100,26 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(r["Character"]["CharacterId"], 3)
         self.assertEqual(self.request("/player/characters/99")[0], 200)
 
+    def test_character_looks_survive_restart(self):
+        def found():
+            return self.request("/player/characters")[1]["Characters"]
+        before = found()
+        looks = {"archetypeType": "Outlaw", "characterAppearance": {"persistentAppearance": {"x": 1}, "hairId": 7}}
+        save = "/playerdata/player/characters/2/data"
+        self.assertEqual(self.request(save, {"characterData": looks})[1]["Character"]["CharacterId"], 2)
+        self.request("/playerdata/player/characters/2/lastUse", {})
+        self.stop()
+        self.start()
+        after = found()
+        self.assertEqual(json.loads(after[1]["Data"]), looks)
+        self.assertGreater(after[1]["LastUsedAt"], 0)
+        self.assertEqual(before[0], after[0])
+        # Looks that would crash the game at the next login are refused.
+        for bad in ({}, [], {"characterData": {"archetypeType": "x", "characterAppearance": {}}}):
+            self.request(save, bad)
+        self.request("/player/characters/99/data", {"characterData": looks})
+        self.assertEqual(found(), after)
+
     def test_nested_json_can_be_read(self):
         r = self.request("/playerdata/player")[1]
         self.assertEqual((json.loads(r["Data"]), json.loads(r["CardData"])), ({}, {}))
@@ -143,7 +163,7 @@ class ServerTest(unittest.TestCase):
 
     def test_matchmaking_asks_the_mod_to_travel(self):
         place = "/session/sessions/placements"
-        for kind, expected in (("partysession", "hub"), ("gamesession", "arena")):
+        for kind, expected in (("partysession", "hub"), ("gamesession", "prague")):
             self.assertTrue(self.request(place, {"sESSIONTYPE": kind, "matchRequestId": 1})[1]["Ok"])
             self.assertEqual(self.travel.read_text(), expected)
         self.request(place + "/cancel", {"matchRequestId": 1})

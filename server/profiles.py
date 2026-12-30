@@ -2,6 +2,7 @@
 import json
 import sqlite3
 import threading
+import time
 from contextlib import closing
 from pathlib import Path
 
@@ -52,6 +53,12 @@ class Profiles:
                     xp INTEGER NOT NULL,
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     PRIMARY KEY (player, id));
+                CREATE TABLE IF NOT EXISTS character (
+                    player TEXT NOT NULL REFERENCES player(id),
+                    number INTEGER NOT NULL,
+                    data TEXT,
+                    last_used INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (player, number));
             """)
 
     def _open(self):
@@ -69,12 +76,28 @@ class Profiles:
         level, level_xp, needed = level_from_xp(row["xp"])
         return {"id": player, "level": level, "level_xp": level_xp, "level_xp_needed": needed,
                 "total_xp": row["xp"], "premium_currency": row["premium_currency"],
-                **dict(totals)}
+                **dict(totals),
+                "characters": {c["number"]: {"data": c["data"], "last_used": c["last_used"]}
+                               for c in db.execute("SELECT * FROM character WHERE player = ?", (player,))}}
 
     def get(self, player):
         """Read a profile; the first access creates an empty account."""
         with self.lock, closing(self._open()) as db, db:
             return self._read(db, player)
+
+    def _change_character(self, player, number, column, value):
+        with self.lock, closing(self._open()) as db, db:
+            self._read(db, player)
+            db.execute(f"INSERT INTO character (player, number, {column}) VALUES (?, ?, ?) "
+                       f"ON CONFLICT (player, number) DO UPDATE SET {column} = excluded.{column}",
+                       (player, number, value))
+
+    def save_character(self, player, number, data):
+        """Keep a character as the game sent it (looks and perks)."""
+        self._change_character(player, number, "data", json.dumps(data))
+
+    def use_character(self, player, number):
+        self._change_character(player, number, "last_used", int(time.time()))
 
     def record_match(self, player, data):
         """Add the XP of one match. Sending the same id again adds nothing."""
