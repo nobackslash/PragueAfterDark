@@ -18,7 +18,7 @@ The official servers shut down on April 28, 2026. The idea is a local server tha
 | XP curve | Approximation based on player reports |
 | Answers to the game (login, configuration, characters) | Partly tested: the game accepts the first ones |
 | Mod that leads to the tutorial, the hub and the arena | Works in the game |
-| Bots in the arena | Done, not tested in the game |
+| Bots in the arena | They appear; moving and fighting not tested in the game |
 | Matchmaking button | To do |
 | Installer (UE4SS and game configuration) | Works; undo tested only on an install without playing |
 | End-of-match report (mod) | To do |

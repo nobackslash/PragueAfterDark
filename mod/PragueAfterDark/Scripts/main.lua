@@ -26,6 +26,7 @@ local botsAdded = false
 local firstBot = nil     -- position of our first bot among the local players
 local placed = 0         -- position of the last bot already put near the player
 local awake = {}         -- bots whose behavior was logged
+local armed = {}         -- bots that already got their weapon
 local waiting = false    -- a step is queued; do not pile up more while the game loads
 
 local function log(text) print("[PragueAfterDark] " .. text .. "\n") end
@@ -67,6 +68,38 @@ local function openMap(name)
     return true
 end
 
+-- Bots choose where to walk by asking the red gas which places are safe, and without it
+-- they never find a destination. The arena has no gas, so it gets a hidden one with no
+-- waves, which makes every place safe.
+local function addGas()
+    local world = UEHelpers.GetWorld()
+    local state = valid(world) and world.GameState
+    if not valid(state) or valid(state.HolyIncense:Get()) then return end
+    local origin = { X = 0, Y = 0, Z = 0 }
+    local gas = world:SpawnActor(StaticFindObject("/Script/Tiger.TigerHolyIncense"), origin, { Pitch = 0, Yaw = 0, Roll = 0 })
+    if not valid(gas) then return log("could not create the red gas") end
+    gas:SetActorHiddenInGame(true)
+    gas:SetActorEnableCollision(false)
+    state.HolyIncense = gas
+    log("red gas ready: " .. tostring(valid(state.HolyIncense:Get())))
+end
+
+-- Gives a bot the game's own starting weapon and ammunition, as the match does when a
+-- player is born. Unarmed bots only run away.
+local function arm(i, bot)
+    local combat, slot, spawned = bot.Pawn.CombatComponent, 0, 2
+    local weapon = combat:GetDefaultRangedItem()
+    if not valid(weapon) then return log("bot " .. i .. " has no starting weapon") end
+    bot.Pawn.InventoryComponent:AddToInventory(weapon, spawned, combat:GetDefaultRangedStartingAmmo(), nil, false)
+    bot:EquipWeaponForSlot(slot, true, true)
+    log("bot " .. i .. " armed: " .. tostring(bot:HasRangedWeaponCurrentlyEquipped()))
+end
+
+local function guarded(callback, ...)
+    local ok, err = pcall(callback, ...)
+    if not ok then log("error: " .. tostring(err)) end
+end
+
 -- Server_SpawnBots is locked in the released game (its check always refuses), but the
 -- tutorial game mode, which the arena uses, can still create one bot at a time.
 local function addBots()
@@ -82,6 +115,7 @@ local function addBots()
     local players = UEHelpers.GetGameInstance().LocalPlayers
     local viewport = players[1].ViewportClient
     if valid(viewport) then viewport.MaxSplitscreenPlayers = MAX_PLAYERS end
+    guarded(addGas)
     local before = #players
     firstBot = firstBot or before + 1
     for _ = 1, BOTS do mode:SpawnTutorialBot() end
@@ -105,6 +139,10 @@ local function guideBots()
                 local spot = { X = center.X + DISTANCE * math.cos(angle), Y = center.Y + DISTANCE * math.sin(angle), Z = center.Z + 100 }
                 bot.Pawn:K2_TeleportTo(spot, { Pitch = 0, Yaw = 0, Roll = 0 })
                 placed = i
+            end
+            if not armed[i] then
+                armed[i] = true  -- even if it fails, so it is not repeated
+                guarded(arm, i, bot)
             end
             local mind = bot.LocalAIController
             if valid(mind) and valid(mind.BehaviorTree) then
@@ -138,7 +176,7 @@ local function step()
     local map = currentMap()
     if map ~= lastMap then
         lastMap, since, botsAdded = map, os.time(), false
-        firstBot, placed, awake = nil, 0, {}
+        firstBot, placed, awake, armed = nil, 0, {}, {}
         log("map: " .. map)
     end
     if not botsAdded and os.time() - since >= SPAWN_WAIT and map:find("gym_botarena", 1, true) then
@@ -147,11 +185,6 @@ local function step()
     end
     travel()
     guideBots()
-end
-
-local function guarded(callback, ...)
-    local ok, err = pcall(callback, ...)
-    if not ok then log("error: " .. tostring(err)) end
 end
 
 LoopAsync(INTERVAL_MS, function()

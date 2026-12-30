@@ -16,19 +16,40 @@ local function newMind()
     minds[#minds + 1] = mind
     return mind
 end
+local pistol, weapons, equipped, gases = obj(), 0, 0, 0
+local state = { HolyIncense = null }
+local function weak(object) return { Get = function() return object end } end
+local gameState = setmetatable({ IsValid = function() return true end }, {
+    __index = function(_, k) return weak(state[k]) end,
+    __newindex = function(_, k, v) state[k] = v end,
+})
+local world = obj {
+    GetFullName = function() return map end,
+    GameState = gameState,
+    SpawnActor = function()
+        gases = gases + 1
+        return obj { SetActorHiddenInGame = function(self, hidden) self.hidden = hidden end, SetActorEnableCollision = function() end }
+    end,
+}
 local mode = obj {
     IsA = function() return tutorialMode end,
     SpawnTutorialBot = function()
         bots = bots + 1
-        local pawn = obj { K2_TeleportTo = function(_, spot) assert(spot.X and spot.Z == 100); moved = moved + 1; return true end }
-        game.LocalPlayers[#game.LocalPlayers + 1] = obj { PlayerController = obj { Pawn = pawn, LocalAIController = newMind() } }
+        local combat = obj { GetDefaultRangedItem = function() return pistol end, GetDefaultRangedStartingAmmo = function() return 36 end }
+        local inventory = obj { AddToInventory = function(_, item, _, count) assert(item == pistol and count == 36); weapons = weapons + 1 end }
+        local pawn = obj { CombatComponent = combat, InventoryComponent = inventory, K2_TeleportTo = function(_, spot) assert(spot.X and spot.Z == 100); moved = moved + 1; return true end }
+        game.LocalPlayers[#game.LocalPlayers + 1] = obj { PlayerController = obj {
+            Pawn = pawn, LocalAIController = newMind(),
+            EquipWeaponForSlot = function() equipped = equipped + 1; return true end,
+            HasRangedWeaponCurrentlyEquipped = function() return true end,
+        } }
     end,
 }
 local statics = obj { RemovePlayer = function() removed = removed + 1; table.remove(game.LocalPlayers) end }
 
 package.preload.UEHelpers = function()
     return {
-        GetWorld = function() return obj { GetFullName = function() return map end } end,
+        GetWorld = function() return world end,
         GetKismetSystemLibrary = function()
             return obj { ExecuteConsoleCommand = function(_, _, c) commands[#commands + 1] = c end }
         end,
@@ -70,7 +91,10 @@ controller.Pawn = obj { K2_GetActorLocation = function() return { X = 0, Y = 0, 
 assert(viewport.MaxSplitscreenPlayers == 32, "must make room for the bots")
 assert(moved == 5, "must place each bot once")
 for _, m in ipairs(minds) do assert(m.running == fight, "must give each bot the fighting behavior") end
-press(2); assert(bots == 10)
+assert(weapons == 5 and equipped == 5, "must arm each bot once")
+assert(gases == 1 and state.HolyIncense.hidden, "must create the hidden red gas")
+press(2); steps(2); assert(bots == 10 and weapons == 10)
+assert(gases == 1, "must keep the red gas that exists")
 tutorialMode = false; press(2); assert(bots == 10, "other game modes cannot add bots"); tutorialMode = true
 press(3); assert(commands[3] == "open /Game/Generated/WorldStreaming/ML_Prague_Streamed?game=Tutorial")
 assert(removed == 10 and #game.LocalPlayers == 1, "bots must leave before the map changes")

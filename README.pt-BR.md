@@ -18,7 +18,7 @@ Os servidores oficiais fecharam em 28/04/2026. A ideia é um servidor local que 
 | Curva de XP | Aproximação baseada em relatos de jogadores |
 | Respostas ao jogo (login, configurações, personagens) | Testado em parte: o jogo aceita as primeiras |
 | Mod que leva ao tutorial, ao hub e à arena | Funciona no jogo |
-| Bots na arena | Pronto, sem teste no jogo |
+| Bots na arena | Aparecem; movimento e combate sem teste no jogo |
 | Botão de matchmaking | A fazer |
 | Instalador (UE4SS e configuração do jogo) | Funciona; desfazer testado só numa instalação sem jogar |
 | Aviso de fim de partida (mod) | A fazer |
