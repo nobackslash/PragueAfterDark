@@ -84,13 +84,17 @@ POPUP = {
 # Name and description of each mode of the game, which only shows what the server says.
 MODES = {
     "en": {
-        "br_solo": ("Blood Hunt", "Solo. Forty vampires in Prague and nobody on your side: be the last one standing."),
+        "br_solo": ("Blood Hunt", "Solo. Forty vampires in Prague and nobody on your side: be the last one standing. "
+                                  "You come back once, until the fourth wave of the gas."),
+        "br_solo_ranked": ("Ranked", "Solo, with no way back: whoever falls is out. No ranking is kept."),
         "br_trio": ("Blood Hunt", "Coming soon. Three vampires per team, hunting together."),
         "br_duo": ("Blood Hunt", "Coming soon. The hunt in pairs."),
         "tdm": ("Team Deathmatch", "Coming soon. Two teams, and death is not the end."),
     },
     "pt-BR": {
-        "br_solo": ("Caçada de Sangue", "Solo. Quarenta vampiros em Praga e ninguém do seu lado: seja o último de pé."),
+        "br_solo": ("Caçada de Sangue", "Solo. Quarenta vampiros em Praga e ninguém do seu lado: seja o último de pé. "
+                                        "Você ressurge uma vez, até a quarta onda do gás."),
+        "br_solo_ranked": ("Ranqueado", "Solo e sem ressurgimento: quem cai está fora. Nenhuma classificação é guardada."),
         "br_trio": ("Caçada de Sangue", "Em breve. Três vampiros por equipe, caçando juntos."),
         "br_duo": ("Caçada de Sangue", "Em breve. A caçada em pares."),
         "tdm": ("Mata-mata em Equipe", "Em breve. Duas equipes, e a morte não é o fim."),

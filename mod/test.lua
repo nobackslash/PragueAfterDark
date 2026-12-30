@@ -18,6 +18,7 @@ local function newMind()
         RunBehaviorTree = function(self, tree) self.running = tree; return true end,
         MoveToActor = function(self) assert(not self.running, "must stop fighting to finish"); self.walks = self.walks + 1 end,
         StopMovement = function(self) self.stops = self.stops + 1 end }
+    mind.Blackboard = obj { GetValueAsBool = function() return mind.sees == true end, GetValueAsObject = function() return obj { bIsDowned = false } end }
     mind.BrainComponent = obj { StopLogic = function() mind.running = nil end }
     mind.InteractionControllerComponent = obj { Server_StartDiablerize = function(_, prey) mind.bites = mind.bites + 1; prey.fed = true end }
     minds[#minds + 1] = mind
@@ -36,7 +37,7 @@ local cityWaves = obj {
     OnRep_Settings = function(self) if self.Settings.BalanceMode == 0 then self.Waves = { 1, 2, 3, 4, 5 } end end,
     Multicast_BeginAssaults = function(self, at) assert(at == 77 and #self.Waves == 5); self.starts = self.starts + 1 end,
 }
-local cityGas = obj { GetFullName = function() return "TBP_HolyIncense_C GL_Gameplay.x" end, ValidForGameType = 1, WaveComponent = cityWaves,
+local cityGas = obj { GetFullName = function() return "TBP_HolyIncense_C GL_Gameplay.x" end, ValidForGameType = 1, WaveComponent = cityWaves, GetTimeSecondsUntilCurrentWaveBegins = function() return 17.2 end,
     InitialVertices = { { X = 0, Y = 0 }, { X = 1000, Y = 0 }, { X = 0, Y = 1000 } },
     IsLocationInsideHolyIncense = function(_, at, next) return gasAt ~= nil and at.X == gasAt end, K2_DestroyActor = function() error("must keep the gas of the city") end }
 local sewerGas = obj { GetFullName = function() return "TBP_HolyIncense_C GL_HannesTutorial_02.x" end, ValidForGameType = 2 }
@@ -59,7 +60,7 @@ local objectives = obj {
     SetVisibility = function(self, v) self.visibility = v; hidden = hidden + 1 end,
 }
 local listening, unlocked = true, 0
-local hazes, taken = 0, 0
+local hazes = 0
 local bullets, refills, reloads, powers, iconSetups = obj(), 0, 0, {}, 0
 local mode = obj {
     UnlockPlayer = function() unlocked = unlocked + 1 end,
@@ -72,13 +73,12 @@ local mode = obj {
         local pawn
         local inventory = obj { HasItemInCategory = function() return false end, AddToInventory = function(_, item, _, count) assert(count == 36); if item == bullets then refills = refills + 1; pawn.bag = 36 else assert(item == pistol); weapons = weapons + 1 end end,
             GetAmmoAssetOfSlot = function(_, slot) return slot == 1 and bullets or null end }
-        pawn = obj { MeleeWeaponComponent = { EquippedWeaponType = obj() }, RangedWeaponComponent = obj { HasAmmo = function() return not pawn.dry end, IsInReload = function() return pawn.reloading end, GetInventoryAmmo = function() return pawn.bag or 0 end }, TakeDamageAkComp = { SetOutputBusVolume = function(self, volume) self.volume = volume end }, CombatComponent = combat, InventoryComponent = inventory, at = { X = 0, Y = 0 }, IsDead = function(self) return self.dead end, IsGettingDiablerized = function(self) return self.fed end,
+        pawn = obj { K2_DestroyActor = function() pawn.dead = true end, Multicast_RespawnPlayerWithTransform = function(_, at) pawn.dead, pawn.at = false, at end, GetCurrentHealth = function() return pawn.health or 200 end, MeleeWeaponComponent = { EquippedWeaponType = obj() }, RangedWeaponComponent = obj { HasAmmo = function() return not pawn.dry end, IsInReload = function() return pawn.reloading end, GetInventoryAmmo = function() return pawn.bag or 0 end }, TakeDamageAkComp = { SetOutputBusVolume = function(self, volume) self.volume = volume end }, CombatComponent = combat, InventoryComponent = inventory, at = { X = 0, Y = 0 }, IsDead = function(self) return self.dead end, IsGettingDiablerized = function(self) return self.fed end,
             CharacterMovement = obj { IsFalling = function() return false end }, K2_GetActorLocation = function(self) return self.at end, K2_TeleportTo = function(_, spot) pawn.at = spot; assert(spot.X and spot.Z == 100); moved = moved + 1; places[spot.X] = true; return true end }
         game.LocalPlayers[#game.LocalPlayers + 1] = obj { PlayerController = obj {
             PlayerDownedAudioEvent = silence, TargetDownedAudioEvent = obj(), DeathNotifierAkAudioEvent = obj(),
             Pawn = pawn, LocalAIController = newMind(), DamageFeedbackComponent = obj(),
             PlayerState = obj { CharacterAppearance = { PersistentAppearance = {} }, OnRep_CharacterAppearance = function(self) outfits[#outfits + 1] = self.CharacterAppearance end },
-            Server_KillSelf = function() pawn.dead = true; taken = taken + 1 end,
             TryReload = function() reloads = reloads + 1; pawn.dry = false end,
             EquipWeaponForSlot = function(_, slot) equipped = equipped + 1; assert(slot == (equipped % 2 == 1 and 3 or 0)); return true end,
             HasRangedWeaponCurrentlyEquipped = function() return true end,
@@ -130,13 +130,20 @@ for i = 1, 400 do streets[i] = point(i > 390 and "Temp" or i > 350 and "CIV_HIGH
 for i = 1, 20 do guards[i] = point(i > 10 and "entity_barge" or "entity_cityhall", i) end
 end
 fill()
-local counter = obj { visible = 0, UpdatePlayerCount = function(self, _, n) self.alive = n end, IsInViewport = function() return true end, GetVisibility = function(self) return self.visible end, SetVisibility = function(self, v) self.visible = v end }
+local shots, aim = 0, nil
+local function soldier(eyes) return obj { EntityCombatComponent = obj(), IsDead = function() return false end, CurrentTarget = { Get = function() return aim or null end },
+    GetController = function() return obj { LineOfSightTo = function() return eyes end } end, StartFireWeapon = function(_, at) assert(at == aim); shots = shots + 1; return true end } end
+local soldiers = { soldier(true), soldier(false), obj { EntityCombatComponent = null } }  -- the last one is a civilian
+local notice = obj { words = "00 SECONDS LEFT", IsVisible = function() return true end }
+notice.Sub_Text = obj { GetText = function() return { ToString = function() return notice.words end } end, SetText = function(_, text) notice.words = text end }
+local counter = obj { HolyIncense = null, visible = 0, UpdatePlayerCount = function(self, _, n) self.alive = n end, SetKillCount = function(self, n) self.kills = n end, IsInViewport = function() return true end, GetVisibility = function(self) return self.visible end, SetVisibility = function(self, v) self.visible = v end }
 local searches, cards = {}, {}
 for i, level in ipairs({ 0, 1001 }) do
     cards[i] = obj { GameMode = { PlayerLevelMin = level, Body = { ToString = function() return "Em breve. Outro modo." end } },
         SetWarning = function(self, disabled, text, padlock) assert(disabled and padlock); self.warning = text end }
 end
 FText = function(text) return text end
+FName = function(name) return name end
 local wins, losses, summaries = 0, 0, 0
 game.ShowPostMatchScreen = function() summaries = summaries + 1 end
 game.GetCurrentLoadingScreen = function() return screen end
@@ -154,6 +161,8 @@ for i, x in ipairs({ 9000, 1000, 5000 }) do
     starts[i] = obj { K2_GetActorLocation = function() return { X = x, Y = 0, Z = 50 } end }
 end
 FindAllOf = function(class)
+    if class == "TBP_NPC_C" then return soldiers end
+    if class == "TBP_UI_GasPrompt_C" then return { notice } end
     if class == "TBP_TigerHaven_C" then return { obj { K2_GetActorLocation = function() return { X = 500, Y = 500, Z = 0 } end } } end
     if class == "TBP_HolyIncense_C" then return { sewerGas, cityGas } end
     if class == "TBP_PlayerStart_C" then return starts end
@@ -192,9 +201,12 @@ local function interface()
     return now == "match" and now or "hub"
 end
 local pauseMenu
+local pick  -- the game tells the server which mode was chosen
+local function choose(mode) pick(nil, { get = function() return { ToString = function() return mode end } end }) end
 
 RegisterHook = function(name, f)
     if name:find("StartFadeOut") then assert(not goodbye, "must hold the loading screen once"); goodbye = f; return end
+    if name:find("Server_SetSelectedGameMode") then pick = f; return end
     assert(name:find("TBP_UI_MatchMenu_C:Set Button")); assert(not pauseMenu, "must follow the menu once"); pauseMenu = f
 end
 RegisterKeyBind = function(k, f) keys[k] = f end
@@ -330,10 +342,11 @@ steps(3); assert(here == 0 and unlocked == 0, "must wait for the movie in Prague
 initGame(); assert(cityGas.ValidForGameType == 2 and sewerGas.ValidForGameType == 1, "the game must keep the gas of the city")
 state.HolyIncense = cityGas
 playing, places = true, {}; steps(1); assert(skipped == 2)
+choose("br_solo_ranked")  -- whoever falls stays out
 steps(2); assert(here >= 1000 and unlocked == 0 and bots == 10, "must reach the city before the release"); assert(screen ~= null, "must not show the fall")
 goodbye({ get = function() return screen end }); assert(screen.paused, "must hold the goodbye of the loading screen")
 powers, iconSetups = {}, 0  -- the arena unlocks them too
-controller.Client_ShowDeathScreen = function(_, place, total) assert(place == 40 and total == 40); losses = losses + 1 end
+controller.Client_ShowDeathScreen = function(_, place, total) assert(place > 30 and place <= 40 and total == 40); losses = losses + 1 end
 repeat steps(1) until bots > 20
 assert(bots < 49 and not minds[#minds].running, "nobody may fight before everybody arrives")
 steps(20); assert(minds[#minds].running == fight and unlocked == 1 and bots == 49, "must release the player once and then add bots"); assert(screen == null and covers == 1, "must take the loading screen away")
@@ -380,7 +393,10 @@ local hunter, other, prey = pawnOf(2), pawnOf(3), pawnOf(4)
 hunter.dead, other.dead, prey.dead = false, false, false
 prey.at = { X = 0, Y = 50000, Z = 0 }; hunter.at = { X = 1000, Y = 50000, Z = 0 }; other.at = { X = 2000, Y = 50000, Z = 0 }
 steps(1); assert(mindOf(2).walks == 0, "must leave standing players alone")
-prey.bIsDowned = true; steps(2)
+prey.bIsDowned = true; mindOf(2).sees, mindOf(3).sees = true, true; steps(2)
+assert(mindOf(2).walks == 0 and mindOf(3).walks == 0, "whoever is fighting must not stop for the downed")
+mindOf(2).sees, mindOf(3).sees = false, false; steps(2)
+hunter.health = 150; steps(2); assert(mindOf(2).running == fight, "whoever is shot on the way must go back to fighting"); hunter.health, prey.bIsDowned = nil, false; steps(26); prey.bIsDowned = true; mindOf(3).walks = 0; prey.at = { X = 0, Y = 50000, Z = 0 }; hunter.at = { X = 1000, Y = 50000, Z = 0 }; other.at = { X = 2000, Y = 50000, Z = 0 }; steps(2)
 assert(mindOf(2).walks > 0 and mindOf(3).walks == 0, "only the closest bot must go")
 assert(not mindOf(2).running and mindOf(3).running, "the others must keep fighting")
 hunter.at = { X = 100, Y = 50000, Z = 0 }; steps(2); assert(mindOf(2).bites == 1, "must start the diablerie once it gets there")
@@ -409,8 +425,38 @@ do
     state.HolyIncense = cityGas; fill()
     playing = false; steps(1); playing = true; steps(24); assert(counter.alive == 40)
     local victim = game.LocalPlayers[5].PlayerController.Pawn
-    victim.at, gasAt = { X = here + 300, Y = 0, Z = 0 }, here + 300; steps(10); assert(taken == 0, "the gas takes its time")
-    steps(25); assert(taken == 1 and victim.dead and counter.alive == 39, "whoever stays in the gas must die"); gasAt, victim.dead = nil, false
+    victim.at, gasAt = { X = here + 300, Y = 0, Z = 0 }, here + 300; steps(10); assert(not victim.dead, "the gas takes its time")
+    steps(25); assert(victim.dead and counter.alive == 39, "whoever stays in the gas must die"); gasAt = nil
+    local seat = game.LocalPlayers[8].PlayerController; victim = seat.Pawn
+    -- kills
+    seat.PlayerState.Killer = obj { GetAddress = function() return 7 end }; controller.Pawn.GetAddress = function() return 7 end
+    -- respawn
+    controller.PlayerState.Killer = nil; victim.dead = false; steps(2); assert(counter.kills == 0)
+    choose("br_solo"); steps(8); assert(counter.alive == 40, "who the gas took comes back too"); local before = counter.alive; victim.dead = true
+    steps(2); assert(counter.kills == 1 and counter.alive == before, "must count who the player killed, and wait for who comes back")
+    now = now + 9; steps(2); assert(not victim.dead and counter.kills == 1, "everybody has one more life"); seat.PlayerState.Killer = nil
+    victim.dead = true; now = now + 9; steps(2); assert(victim.dead and counter.alive == before - 1, "and only one"); victim.dead = false
+    local me, came = controller.Pawn, 0
+    me.Multicast_RespawnPlayerWithTransform = function() came, me.bIsDowned = came + 1, false end;
+    local held, drops, spot = false, 1, me.K2_GetActorLocation
+    me.K2_TeleportTo = function(_, at) spot = function() return at end end
+    me.K2_GetActorLocation = function() local at = spot(); return { X = here, Y = 0, Z = at.Z } end
+    me.CharacterMovement = obj { IsFalling = function() return drops > 0 end, DisableMovement = function() held = true end, SetMovementMode = function()
+        held = false
+        if drops > 0 then drops = drops - 1; if drops == 0 then spot = function() return { Z = -9000 } end; end end end }
+    gasAt = here; steps(20); assert(came == 0, "the gas must leave the standing player to the game")
+    me.bIsDowned = true; steps(4); assert(came == 0 and losses == 0); steps(8); assert(came == 1 and losses == 0 and me.bCanBeDamaged == false, "the player must come back from the gas")
+    gasAt = nil; steps(16); assert(me.bCanBeDamaged and not held and drops == 0 and spot().Z > 0, "and be back in reach soon after")
+    choose("br_solo_ranked")
+    assert(counter.HolyIncense == cityGas and notice.words == "18 SECONDS LEFT", "must tell the time of the red gas")
+    assert(shots == 0, "soldiers without a target must not shoot"); aim = controller.Pawn; steps(6); assert(shots > 0, "soldiers must shoot who they see")
+    local fired = shots; aim.bIsDowned = true; steps(6); assert(shots == fired, "must spare the downed"); aim.bIsDowned = false; aim = nil
+    -- blood hunt
+    local called = mindOf(6); pawnOf(6).at = { X = here + 9000, Y = 0, Z = 0 }; local steps0 = called.walks; for i = 7, 40 do pawnOf(i).at = { X = here + 90000 + i, Y = 0, Z = 0 } end; for i = 2, 5 do pawnOf(i).at = { X = here + 90000 + i, Y = 0, Z = 0 } end; victim.at = { X = here + 90000, Y = 0, Z = 0 }
+    controller.PlayerState.PlayerMasqueradeComponent = obj { IsBloodHunted = function() return controller.hunted end }; controller.hunted = false
+    steps(2); assert(called.walks == steps0, "nobody comes without a blood hunt")
+    controller.hunted = true; steps(2); assert(called.walks > steps0, "the blood hunt must call the bots nearby")
+    pawnOf(6).at.X = here + 1500; steps(3); assert(called.running == fight, "must fight once it gets there"); controller.hunted = false
     controller.Pawn.dead = true; steps(4); assert(losses == 1 and summaries == 0, "must show the defeat once"); steps(4); assert(summaries == 1, "must go on to the summary once"); table.remove(commands)
 end
 map = "World /Game/ML_Boot"; steps(1); game.LocalPlayers = {}; travel = "hub"; steps(2)

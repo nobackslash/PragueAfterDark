@@ -21,7 +21,7 @@ The official servers shut down on April 28, 2026. The idea is a local server tha
 | Bots in the arena | Work: they walk, run and shoot at each other and at you |
 | Hub menus | The original ones open; several still have no content (shop, season, challenges) |
 | Matchmaking button | Works: the hub's Q opens Prague with bots |
-| Game mode screen | Blood Hunt (solo) can be played; trios, duos and team deathmatch are shown locked, as coming soon |
+| Game mode screen | Blood Hunt (solo, with one respawn) and Ranked (solo, no respawn, no ranking kept) can be played; trios, duos and team deathmatch are shown locked, as coming soon |
 | Installer (UE4SS and game configuration) | Works; undo tested only on an install without playing |
 | End-of-match report (mod) | To do |
 | Cosmetics | The server gives all 2,031 of them (outfits, hair, tattoos, emotes, cards) and the game accepts them; your looks are saved, come back after a restart and show in the match (in the wardrobe, click a piece twice to equip it). Pieces are limited by clan and body type, as in the original |

@@ -99,10 +99,12 @@ class ServerTest(unittest.TestCase):
 
     def test_game_modes(self):
         config = json.loads(self.request("/config/configuration/gamemodes/0")[1]["Config"])
-        first, *others = config["GameModes"]
+        first, ranked, *others = config["GameModes"]
         self.assertEqual((first["Id"], first["Name"]["pt-BR"], first["Name"]["en"]),
                          ("br_solo", "Caçada de Sangue", "Blood Hunt"))
-        self.assertLessEqual(first["PlayerLevelRequirement"]["Min"], 1)
+        self.assertEqual((ranked["Id"], ranked["MatchMode"], first["MatchMode"]), ("br_solo_ranked", 1, 0))
+        for mode in (first, ranked):
+            self.assertLessEqual(mode["PlayerLevelRequirement"]["Min"], 1)
         self.assertTrue(others)
         for mode in others:
             self.assertGreater(mode["PlayerLevelRequirement"]["Min"], 1000, "modes that are not ready stay locked")

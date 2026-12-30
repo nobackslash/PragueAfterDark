@@ -25,7 +25,7 @@ The measure of success: somebody who does not know about the project should look
 - [ ] Read the maps and blueprints that use Oodle compression
 - [x] Prague with bots
 - [x] Battle royale rules: survivor counter, victory, defeat, summary and return to the hub, civilians and soldiers. All seen in the game, including a player who really died: defeat, summary and the countdown back to the hub came by themselves
-- [x] The closing red gas. The five waves were seen closing the whole city, with the clock of the gas three times faster in the test. It downs and then finishes the bots that stay in it (`Server_KillSelf`), or one that kept healing could hold the end of the match forever
+- [x] The closing red gas. The five waves were seen closing the whole city, with the clock of the gas three times faster in the test. Bots that stay in it for 30 seconds, and anybody who lies down in it for 10, are taken by the mod: the game turns off the regeneration of the downed inside the gas and nothing finishes them there, so the player would lie down forever. `Server_KillSelf`, used at first, is empty in the released executable (`0x140877720`)
 - [ ] Bots should run from the gas. They fight on inside it when the player is there
 - [x] 40 players in Prague, as in real matches: bots fill the places nobody took, three per step (first it was 20 bots, two per step), each with its own difficulty (0.3, 0.6 or 1). Measured on the owner's computer: about 60 to 70 frames per second with the 20 bots, 103 without any. In a muted test game: 40 right after the 40 players appear and 49 later with 28 alive, against 75 to 83 with 20 bots. Savings are still to be looked for
 - [ ] Hush the downed and death notices of the bots, which also sounded for the player. The two notices kept by the player's controller were replaced by the game's own silent event, but the owner still heard the bots. The sounds of hitting somebody belong to the body of who shoots and play for any local player (`0x14129a62a`), so those of the bots were silenced too, but the owner still heard critical hits. A third source: the `TakeDamageAkComp` of each body plays the sounds of being hit for any local player. Its volume is now zero on the bots; still to hear in the game
@@ -45,6 +45,13 @@ The measure of success: somebody who does not know about the project should look
 - [x] Unlock the clan and archetype powers, which the tutorial keeps locked until its lessons (`UnlockDisciplineSlot`). Used in the game, and the icons are clear now
 - [x] The mode screen: Blood Hunt open, trios, duos and team deathmatch with the padlock of the game and "coming soon" (`SetWarning` on the cards). Seen in the game
 - [ ] Find why the test game closed at 15:34 on 2026-12-30 after 5 minutes in Prague: the garbage collection reached an object already freed from the variables of a blueprint (`0x142c87ff2`, offset 0xe0). Which blueprint is unknown
+- [x] The clock and the notice of the gas showed 00. Both ask the match game state for the time, which is empty here (the match runs on the tutorial's). The clock (`TBP_UI_GameStateTimer_C`) takes the gas in its `HolyIncense` and works by itself; the number of the notice (`TBP_UI_GasPrompt_C`) is written by the mod. Seen in the game
+- [x] Soldiers only aimed. They had a target and saw it, but `TargetToShoot` stayed empty. The mod now gives the order (`StartFireWeapon`), which the game still refuses when they point elsewhere. Seen in the game: 200 of health gone in about five seconds, with four soldiers a few meters away
+- [x] Faster gas (`TimeScale` 0.6, the owner's request): about 9 and a half minutes for the five waves instead of 16
+- [x] Bots fight before they feed: only who has nobody standing in sight goes after a downed one, and gives up when shot. `IsInCombat` was no good for this, because it lasts long after the fight
+- [x] The blood hunt calls up to three bots within 150 m to whoever broke the Masquerade
+- [x] Respawn in the Blood Hunt, none in Ranked, which has its own card. Seen in the game, both: in Ranked nobody came back and the gas ended the match of the player, with the defeat and the summary. In the Blood Hunt a player taken by the gas came back 10 seconds later on another street, walking. The new streets take some seconds to load and the body fell through them, so the mod holds the player up and tries again until the feet touch the ground. The game's ghost mode does not turn on in the tutorial mode; the mod keeps the player unhurt instead
+- [ ] The count of kills beside the survivors (`PlayerState.Killer`): tested outside the game only
 
 **Next, once the match works** (asked for by the owner)
 - [ ] Fill in the summary of the match, which opens empty today, with what the original showed: place, kills, damage, time alive and the XP earned
@@ -57,7 +64,7 @@ The measure of success: somebody who does not know about the project should look
 - [ ] Blood resonance of the civilians, with its bonus when feeding
 - [ ] Breaking the Masquerade: using powers in front of humans marks the player on the map
 - [ ] The most wanted player
-- [ ] The kill feed and the count of kills. The game has both (`SetDisableKillFeed` in its options, `SetKillCount` in the counter), but nothing shows in our matches
+- [ ] The kill feed. The game has it (`SetDisableKillFeed` in its options), but nothing shows in our matches
 - [ ] Chests with weapons and armor around Prague
 - [ ] Trios, with bots as teammates who can revive the player
 - [ ] A launcher anyone can download: it finds the game on Steam (or asks for its folder), backs up and installs, starts the game, and on uninstall puts everything back and removes itself. `pad.py` already does the finding, the backup, the install and the undoing; what is missing is a window and a single program that does not need Python. It must not carry game files
@@ -127,6 +134,8 @@ Everything below comes from reading the game files. It shows what exists, not th
 - The points of the map are already in Prague: 1,187 for civilians and 100 for soldiers. The original numbers are in `DT_NpcSpawnBudget` (280 civilians, 50 more in busy places, about 4 soldiers in each guarded place); the tutorial has its own table with zeros. Creating everybody at once is not reachable from the mod, but each point has `ManuallySpawnNPCs`. Seen in the game: 24 civilians on the streets, the prompt to feed on them, and the notice of the blood hunt when bots broke the Masquerade in front of them.
 - `Client_ShowWinScreen` gives up without the match game state, but its screen, `TBP_UI_WinScreen`, can be created directly. Seen in the game: the victory, then the summary of the match with its countdown, then the hub, all by the game itself. `Client_ShowDeathScreen` does not have that check.
 - The survivor counter shows "?" until `UpdatePlayerCount` is called; with the number given, it shows it. Calling it on the copy that belongs to the spectator screen's template closes the game.
+- Respawn is a feature of the original mode (`TBP_RespawnFeature`): one extra life, back after 8 seconds, 8 seconds out of reach, off from the fourth wave of the gas on, full health. The game's own text says it is turned off in Ranked. The original server drove it, so the mod follows the same numbers and calls the game's `Multicast_RespawnPlayerWithTransform`. Feeding on some civilians gave a life back in the original; not done yet
+- `TigerMatchRecapComponent`, in the state of each player, already adds up the damage dealt and taken, the healing and the downs of the match: it can fill the summary
 - There is also a PvP arena map (`ML_PvPArena_2`), 14 Prague areas for smaller modes, and the team deathmatch rules.
 
 **Progression**

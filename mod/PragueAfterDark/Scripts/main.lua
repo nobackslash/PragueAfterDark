@@ -18,6 +18,7 @@ local BATCH = 3          -- bots created per step, so the game does not freeze
 local MAX_PLAYERS = 64   -- the game allows 8 local players, and bots count
 local WAVE_SIZES = { 0.753, 0.493, 0.285, 0.1, 0.01 }  -- 57, 24, 8, 1 and 0% of the city, as in the original table
 local GAS_LIMIT = 30     -- seconds a bot lasts in the red gas, about what it takes to kill who does not heal
+local GAS_DOWNED_LIMIT = 10  -- the same for who is down
 local REAL_MATCH, TUTORIAL_GAME = 1, 2  -- kinds of match; the game thinks this is the second
 local GAS_SIZE = 1000000 -- circumference of the safe area, in centimeters
 local CIVILIANS = { CIV = 280, CIV_HIGH = 50 }  -- people in the city, as in real matches (DT_NpcSpawnBudget)
@@ -28,6 +29,12 @@ local DEFEAT_WAIT = 8    -- seconds the defeat stays on the screen
 local FIRE_DELAY = 1     -- longest wait of a bot between seeing somebody and shooting, in seconds
 local POWER_SLOTS = { 0, 2 }  -- the clan's power and the archetype's
 local MAX_LEVEL = 1000   -- modes that ask for more than this are not ready
+local GAS_PACE = 0.6     -- of the original times; bots fall faster than people did
+local CHASE_RANGE = 15000  -- how far the blood hunt calls bots from, in centimeters
+local CHASE_REACH = 2000   -- from this close they fight on their own
+local CHASERS = 3        -- how many come at once
+local SOLDIER_MS = 2500  -- between one burst of each soldier and the next
+local NOTICE_MS = 200    -- the game shows 00 until the number is written
 local HUNT_MS = 500      -- how often to look for downed players to finish
 local HUNT_RANGE = 3000  -- how far a bot goes to finish a downed player, in centimeters
 local HUNT_REACH = 190   -- from this close it can start, in centimeters
@@ -48,7 +55,12 @@ local DIFFICULTIES = {
     { name = "hard", 1 },
 }
 local TUTORIAL_MODE = "/Game/GameBlueprints/Tutorial/TBP_TutorialGameMode.Default__TBP_TutorialGameMode_C"
-local GAME_MODE, GAME_MODE_INDEX = "br_solo", 0  -- the one the server offers
+local GAME_MODE = "br_solo"  -- the first one the server offers
+local RANKED = "br_solo_ranked"
+local PICK_MODE = "/Script/Tiger.TigerElysiumPlayerState:Server_SetSelectedGameMode"
+-- The original rules of the respawn, from TBP_RespawnFeature.
+local LAND_WAIT, LAND_DROP = 3, 500  -- seconds held up before each try, and how far down means no ground
+local LIVES, RESPAWN_WAIT, SAFE_TIME, LAST_WAVE = 1, 8, 8, 4
 local HUB_MODE = "/Game/GameBlueprints/Elysium/TBP_ElysiumGameMode.Default__TBP_ElysiumGameMode_C"
 local PARTS = { "HUDClass", "PlayerControllerClass", "PlayerStateClass", "GameStateClass", "DefaultPawnClass" }
 local PAUSE_MENU = "/Game/UI/Widgets/Match/TBP_UI_MatchMenu.TBP_UI_MatchMenu_C:Set Button Visibility and Usability"
@@ -82,6 +94,13 @@ local armed = {}         -- bots that already got their weapon
 local ownMap = nil       -- last map this mod opened; the real tutorial is not one
 local movieSkipped = false
 local arrivedAt = nil    -- when the player was taken to a street in Prague
+local taken = {}         -- who the red gas finished: dead for the match, whatever the game says
+local chosenMode = GAME_MODE  -- in the hub's mode screen
+local lives = {}         -- extra lives each player has already spent
+local fallen = {}        -- when each player died, until coming back
+local kills = 0          -- of the player in this match
+local landing = nil      -- where the player is coming back, until the feet touch the ground
+local safeUntil = nil   -- the player is back but still out of reach
 local inGas = {}         -- since when each bot is in the red gas
 local haven = nil        -- where the red gas closes
 local cityGas = false    -- the red gas of the real matches is in this map
@@ -307,7 +326,7 @@ local function runHub()
     if ready and not searching then
         log("looking for a match")
         guarded(showCover)
-        UEHelpers.GetGameInstance():FindMatch(GAME_MODE, GAME_MODE_INDEX)
+        UEHelpers.GetGameInstance():FindMatch(chosenMode, chosenMode == RANKED and 1 or 0)
     end
     searching = ready
 end
@@ -388,6 +407,7 @@ local function startGas()
     if not valid(gas) then return log("no red gas to start") end
     local waves = gas.WaveComponent
     waves.Settings.BalanceMode = 0
+    waves.Settings.TimeScale = GAS_PACE
     waves:OnRep_Settings()
     if #waves.Waves == 0 then return log("the red gas has no waves") end
     waves:Multicast_BeginAssaults(StaticFindObject("/Script/Engine.Default__GameplayStatics"):GetTimeSeconds(world))
@@ -685,26 +705,25 @@ local function bodyOf(i)
     if i > #players then return nil end  -- asking for a place beyond the end creates it, and the game closes
     local player = players[i]
     local pawn = valid(player) and valid(player.PlayerController) and player.PlayerController.Pawn
-    return valid(pawn) and not pawn:IsDead() and pawn or nil
+    return valid(pawn) and not taken[i] and not pawn:IsDead() and pawn or nil
 end
 
--- The red gas hurts bots, but one that keeps healing, or that is down with nobody around, could
--- stay alive inside it and hold the end of the match forever. The player is never touched.
+-- Outside the original match nothing finishes who is down inside the red gas, where nobody heals
+-- either: they would stay there forever, and so would the match. Bots standing in it for too long
+-- are taken as well. Whoever is taken counts as dead from then on.
 local function gasToll()
     if not (cityGas and started and firstBot) or ended then return end
     local gas = UEHelpers.GetWorld().GameState.HolyIncense:Get()
     if not valid(gas) then return end
-    for i = firstBot, #UEHelpers.GetGameInstance().LocalPlayers do
-        local body = bodyOf(i)
-        if not body or not gas:IsLocationInsideHolyIncense(body:K2_GetActorLocation(), false) then
+    for i = 1, #UEHelpers.GetGameInstance().LocalPlayers do
+        local body, bot = bodyOf(i), i >= firstBot
+        if not body or not (bot or body.bIsDowned) or not gas:IsLocationInsideHolyIncense(body:K2_GetActorLocation(), false) then
             inGas[i] = nil
         else
             inGas[i] = inGas[i] or os.time()
-            if os.time() - inGas[i] >= GAS_LIMIT then
-                -- This only downs who is standing; the next time, soon after, finishes them.
-                inGas[i] = os.time() - GAS_LIMIT + 10
-                UEHelpers.GetGameInstance().LocalPlayers[i].PlayerController:Server_KillSelf()
-                log("the red gas took bot " .. i)
+            if os.time() - inGas[i] >= (body.bIsDowned and GAS_DOWNED_LIMIT or GAS_LIMIT) then
+                inGas[i], taken[i] = nil, true
+                log("the red gas took player " .. i)
             end
         end
     end
@@ -767,6 +786,40 @@ end
 -- In matches bots finish who they down by diablerie, but in the tutorial mode the game makes
 -- them turn away from anybody downed. So the closest standing bot is taken there by hand, uses
 -- the game's own diablerie and then goes back to its behavior in guideBots.
+-- Whether a bot has somebody standing in sight. The game's own IsInCombat lasts long after the
+-- fight, and with it almost nobody was ever free.
+local function fighting(i)
+    local mind = UEHelpers.GetGameInstance().LocalPlayers[i].PlayerController.LocalAIController
+    if not (valid(mind) and valid(mind.Blackboard)) then return false end
+    if not mind.Blackboard:GetValueAsBool(FName("bTargetAtLos")) then return false end
+    local target = mind.Blackboard:GetValueAsObject(FName("LureTarget"))
+    return valid(target) and target.bIsDowned == false
+end
+
+-- On the way a bot looks at nobody, but feels the shots.
+local function shot(bot, hunter)
+    hunter.health = hunter.health or bot:GetCurrentHealth()
+    return bot:GetCurrentHealth() < hunter.health
+end
+
+local function bloodHunted(i)
+    local state = UEHelpers.GetGameInstance().LocalPlayers[i].PlayerController.PlayerState
+    return valid(state) and valid(state.PlayerMasqueradeComponent) and state.PlayerMasqueradeComponent:IsBloodHunted()
+end
+
+-- Who breaks the Masquerade is shown to everybody, and in real matches people came.
+local function chase(i, hunter)
+    local bot, prey = bodyOf(i), bodyOf(hunter.prey)
+    local mind = UEHelpers.GetGameInstance().LocalPlayers[i].PlayerController.LocalAIController
+    if bot and prey and valid(mind) and not bot.bIsDowned and not prey.bIsDowned and not shot(bot, hunter)
+        and bloodHunted(hunter.prey) and reach(bot:K2_GetActorLocation(), prey:K2_GetActorLocation()) > CHASE_REACH then
+        mind:MoveToActor(prey, 5, true, true, true, nil, true)
+    else
+        hunters[i] = nil
+        if valid(mind) then mind:StopMovement() end
+    end
+end
+
 local function hunt(i, hunter)
     if i > #UEHelpers.GetGameInstance().LocalPlayers then hunters[i] = nil return end
     local bot, prey = bodyOf(i), bodyOf(hunter.prey)
@@ -777,7 +830,9 @@ local function hunt(i, hunter)
         hunter.feeding = true
         log("bot " .. i .. " feeds on player " .. hunter.prey)
     end
-    if not bot or bot.bIsDowned or not prey or not prey.bIsDowned or not feeding and os.time() - hunter.since > HUNT_LIMIT then
+    -- Whoever is shot on the way goes back to fighting.
+    if not bot or bot.bIsDowned or not prey or not prey.bIsDowned
+        or not feeding and (os.time() - hunter.since > HUNT_LIMIT or shot(bot, hunter)) then
         log("bot " .. i .. (prey and " gave up on player " or " finished player ") .. hunter.prey)
         spared[hunter.prey], hunters[i] = os.time() + HUNT_LIMIT, nil
         mind:StopMovement()
@@ -793,18 +848,22 @@ end
 
 local function finishDowned()
     if not firstBot then return end
-    local players, taken = UEHelpers.GetGameInstance().LocalPlayers, {}
+    local players, busy = UEHelpers.GetGameInstance().LocalPlayers, {}
     for i, hunter in pairs(hunters) do
-        taken[hunter.prey] = true
-        guarded(hunt, i, hunter)
+        if hunter.chasing then
+            guarded(chase, i, hunter)
+        else
+            busy[hunter.prey] = true
+            guarded(hunt, i, hunter)
+        end
     end
     for i = 1, #players do
-        local prey = not taken[i] and os.time() >= (spared[i] or 0) and bodyOf(i)
+        local prey = not busy[i] and os.time() >= (spared[i] or 0) and bodyOf(i)
         if prey and prey.bIsDowned and not prey:IsGettingDiablerized() then
             local best, distance = nil, HUNT_RANGE
             for j = firstBot, #players do
                 local bot = j ~= i and awake[j] and not hunters[j] and bodyOf(j)
-                if bot and not bot.bIsDowned then
+                if bot and not bot.bIsDowned and not fighting(j) then
                     local away = reach(bot:K2_GetActorLocation(), prey:K2_GetActorLocation())
                     if away < distance then best, distance = j, away end
                 end
@@ -813,6 +872,33 @@ local function finishDowned()
                 hunters[best] = { prey = i, since = os.time() }
                 players[best].PlayerController.LocalAIController.BrainComponent:StopLogic("diablerie")
                 log("bot " .. best .. " goes after player " .. i)
+            end
+        end
+    end
+end
+
+-- In real matches the blood hunt brought other players; here it calls the closest free bots.
+local function answerHunt()
+    if not (firstBot and started) or ended then return end
+    local players, coming = UEHelpers.GetGameInstance().LocalPlayers, {}
+    for _, hunter in pairs(hunters) do
+        if hunter.chasing then coming[hunter.prey] = (coming[hunter.prey] or 0) + 1 end
+    end
+    for i = 1, #players do
+        local prey = bodyOf(i)
+        if prey and not prey.bIsDowned and (coming[i] or 0) < CHASERS and bloodHunted(i) then
+            local best, distance = nil, CHASE_RANGE
+            for j = firstBot, #players do
+                local bot = j ~= i and awake[j] and not hunters[j] and bodyOf(j)
+                if bot and not bot.bIsDowned and not fighting(j) then
+                    local away = reach(bot:K2_GetActorLocation(), prey:K2_GetActorLocation())
+                    if away > CHASE_REACH and away < distance then best, distance = j, away end
+                end
+            end
+            if best then
+                hunters[best] = { prey = i, since = os.time(), chasing = true }
+                players[best].PlayerController.LocalAIController.BrainComponent:StopLogic("blood hunt")
+                log("the blood hunt calls bot " .. best .. " to player " .. i)
             end
         end
     end
@@ -859,6 +945,113 @@ local function populate()
     if created > 0 then log("people created nearby: " .. created .. ", still to come: " .. #places) end
 end
 
+-- In the tutorial soldiers only take aim. They still know whom they are after and the game still
+-- refuses shots to the side, so here they only get the order to fire.
+local function soldiersFire()
+    if not started or ended then return end
+    for _, soldier in ipairs(FindAllOf("TBP_NPC_C") or {}) do
+        if valid(soldier) and valid(soldier.EntityCombatComponent) and not soldier:IsDead() then
+            local target, mind = soldier.CurrentTarget:Get(), soldier:GetController()
+            if valid(target) and valid(mind) and not target.bIsDowned and not target:IsDead()
+                and mind:LineOfSightTo(target, { X = 0, Y = 0, Z = 0 }, false) then
+                soldier:StartFireWeapon(target)
+            end
+        end
+    end
+end
+
+-- The clock and the notices of the red gas ask the state of a real match for the time, which does
+-- not exist here. The clock takes the gas itself; the notice needs its number written.
+local function showGasTime()
+    if not (cityGas and started) or ended then return end
+    local gas = UEHelpers.GetWorld().GameState.HolyIncense:Get()
+    if not valid(gas) then return end
+    for _, counter in ipairs(FindAllOf("TBP_UI_GameStateTimer_C") or {}) do
+        if valid(counter) and counter:IsInViewport() and not valid(counter.HolyIncense) then
+            counter.HolyIncense = gas
+            log("the clock of the red gas is on")
+        end
+    end
+    for _, notice in ipairs(FindAllOf("TBP_UI_GasPrompt_C") or {}) do
+        if valid(notice) and notice:IsVisible() and valid(notice.Sub_Text) then
+            local left = math.ceil(math.max(0, gas:GetTimeSecondsUntilCurrentWaveBegins()))
+            local text, found = notice.Sub_Text:GetText():ToString():gsub("%d+", tostring(left), 1)
+            if found > 0 then notice.Sub_Text:SetText(FText(text)) end
+        end
+    end
+end
+
+-- The Blood Hunt gives everybody one more life, until the fourth wave of the red gas moves. The
+-- ranked mode does not.
+local function respawnsOpen()
+    if chosenMode == RANKED then return false end
+    local gas = cityGas and UEHelpers.GetWorld().GameState.HolyIncense:Get()
+    if not (gas and valid(gas)) then return true end
+    local shown = #gas.WaveComponent.RevealedWaves
+    return shown < LAST_WAVE or shown == LAST_WAVE and gas:GetTimeSecondsUntilCurrentWaveBegins() > 0
+end
+
+local function comeBack(i, body)
+    local free = safePlaces(body:K2_GetActorLocation())
+    if #free < 2 then return end
+    local place = free[math.random(2, #free)]
+    if i == 1 then place = free[math.random(2, math.min(#free, 12))] end  -- away from who won, but not across the city
+    body:Multicast_RespawnPlayerWithTransform({ X = place.X, Y = place.Y, Z = place.Z + 50 }, { Pitch = 0, Yaw = 0, Roll = 0 })
+    lives[i], fallen[i], still[i], inGas[i], taken[i] = (lives[i] or 0) + 1, nil, nil, nil, nil
+    log("player " .. i .. " is back")
+    if i == 1 then
+        safeUntil = os.time() + SAFE_TIME
+        landing = { at = { X = place.X, Y = place.Y, Z = place.Z + 50 }, since = os.time() }
+        body.bCanBeDamaged = false  -- the game's own ghost mode does not turn on here
+        guarded(armPlayer)
+        guarded(unlockPowers)
+    else
+        guarded(giveWeapon, body, false)
+        armed[i] = nil
+    end
+end
+
+-- The streets of the new place take some seconds to load, and the body falls through them. So it
+-- is held up there, then let go, and brought back for another try if there was no ground yet.
+local function land()
+    local body = landing and bodyOf(1)
+    if not body then return end
+    local walk, at, falling = body.CharacterMovement, body:K2_GetActorLocation(), 3
+    if landing.free and not walk:IsFalling() and at.Z > landing.at.Z - LAND_DROP then
+        landing = nil
+        safeUntil = math.max(safeUntil or 0, os.time() + SAFE_TIME // 2)
+        log("the player is on the street again")
+    elseif not landing.free or at.Z <= landing.at.Z - LAND_DROP then
+        if landing.free then landing.free, landing.since = false, os.time() end
+        landing.free = os.time() - landing.since >= LAND_WAIT
+        body:K2_TeleportTo(landing.at, { Pitch = 0, Yaw = 0, Roll = 0 })
+        if landing.free then walk:SetMovementMode(falling, 0) else walk:DisableMovement() end
+    end
+end
+
+-- Notes who fell, with the credit the game gives for it, and brings back who still has a life.
+-- Returns whether the player is still in the match.
+local function stillIn(i)
+    if bodyOf(i) then
+        fallen[i] = nil
+        return true
+    end
+    local seat = UEHelpers.GetGameInstance().LocalPlayers[i].PlayerController
+    local body = valid(seat) and seat.Pawn
+    if not fallen[i] then
+        fallen[i] = os.time()
+        local killer, own = valid(seat) and valid(seat.PlayerState) and seat.PlayerState.Killer, human().Pawn
+        if i > 1 and killer and valid(killer) and valid(own) and killer:GetAddress() == own:GetAddress() then kills = kills + 1 end
+    end
+    if not (body and valid(body)) then return false end
+    if (lives[i] or 0) >= LIVES or not respawnsOpen() then
+        if taken[i] and i > 1 then guarded(body.K2_DestroyActor, body) end  -- the game would let it go on fighting
+        return false
+    end
+    if os.time() - fallen[i] >= RESPAWN_WAIT then guarded(comeBack, i, body) end
+    return true
+end
+
 -- The tutorial mode has no winner. The counter and the two final screens are the game's own.
 local function followMatch()
     if lostAt and os.time() - lostAt >= DEFEAT_WAIT then
@@ -869,8 +1062,15 @@ local function followMatch()
     if not (released and botsAdded and queued == 0 and firstBot) or ended then return end
     local player, players, alive = human(), UEHelpers.GetGameInstance().LocalPlayers, 0
     if not player then return end
+    local playing = false
     for i = 1, #players do
-        if bodyOf(i) then alive = alive + 1 end
+        local is = started and stillIn(i) or bodyOf(i) ~= nil
+        if i == 1 then playing = is end
+        if is then alive = alive + 1 end
+    end
+    if safeUntil and not landing and os.time() >= safeUntil and bodyOf(1) then
+        safeUntil = nil
+        bodyOf(1).bCanBeDamaged = true
     end
     if not started then
         started = alive
@@ -879,9 +1079,12 @@ local function followMatch()
     end
     -- Without a real match the counter falls back to zero on its own, so it is told every time.
     for _, counter in ipairs(FindAllOf("TBP_UI_GameStateTimer_C") or {}) do
-        if counter:IsInViewport() then counter:UpdatePlayerCount(alive, alive) end
+        if counter:IsInViewport() then
+            counter:UpdatePlayerCount(alive, alive)
+            counter:SetKillCount(kills)
+        end
     end
-    if not bodyOf(1) then
+    if not playing then
         ended, lostAt = true, os.time()
         local byPlayer = 1
         player:Client_ShowDeathScreen(alive + 1, started, 0, byPlayer, true)
@@ -928,7 +1131,8 @@ local function step()
         lastMap, since, botsAdded = map, os.time(), false
         firstBot, placed, awake, armed, still = nil, {}, {}, {}, {}
         skills, queued, hunters, spared = {}, 0, {}, {}
-        started, ended, places, lostAt, haven, inGas = nil, false, nil, nil, nil, {}
+        started, ended, places, lostAt, haven, inGas, taken = nil, false, nil, nil, nil, {}, {}
+        lives, fallen, kills, safeUntil, landing = {}, {}, 0, nil, nil
         arrivedAt, released, ownGas, searching, hubDressed = nil, false, false, false, false
         log("map: " .. map)
     end
@@ -962,11 +1166,19 @@ local function every(interval, callback)
     LoopInGameThreadWithDelay(interval, function() guarded(callback) end)
 end
 
+RegisterHook(PICK_MODE, function(_, id)
+    chosenMode = id:get():ToString()
+    log("mode chosen: " .. chosenMode)
+end)
 every(INTERVAL_MS, step)
 RegisterInitGameStatePreHook(function() guarded(chooseGas) end)
 every(MOVIE_MS, skipMovie)
 every(MOVIE_MS, lockModes)
 every(HUNT_MS, finishDowned)
+every(HUNT_MS, answerHunt)
+every(NOTICE_MS, showGasTime)
+every(NOTICE_MS, land)
+every(SOLDIER_MS, soldiersFire)
 
 local function bind(key, callback, ...)
     local args = { ... }

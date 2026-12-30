@@ -120,8 +120,9 @@ def regions():
 
 
 # In the order of the screen. The game itself locks the ones that ask for a level nobody has.
-GAME_MODES = (("br_solo", 1, True), ("br_trio", 3, False), ("br_duo", 2, False), ("tdm", 8, False))
+GAME_MODES = (("br_solo", 1, True), ("br_solo_ranked", 1, True), ("br_trio", 3, False), ("br_duo", 2, False), ("tdm", 8, False))
 UNREACHABLE_LEVEL = 1001
+DEFAULT, RANKED = 0, 1  # ETigerMatchMode
 
 
 def game_mode(name, group, ready):
@@ -138,7 +139,7 @@ def game_mode(name, group, ready):
         "PlayerLevelRequirement": level,
         "GroupMode": 0,
         "GroupSize": group,  # with 0 the game locks the mode: "group too big"
-        "MatchMode": 0,
+        "MatchMode": RANKED if name.endswith("_ranked") else DEFAULT,
         "MatchmakingPlatform": 0,
         "DsSettings": {"Botfilling": {"AutofillEnabled": True, "RefillEnabled": True, "Difficulty": 1}},
     }

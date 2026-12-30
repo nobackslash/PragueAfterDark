@@ -21,7 +21,7 @@ Os servidores oficiais fecharam em 28/04/2026. A ideia é um servidor local que 
 | Bots na arena | Funcionam: andam, correm e atiram entre si e em você |
 | Menus do hub | Os originais abrem; vários ainda sem conteúdo (loja, temporada, desafios) |
 | Botão de matchmaking | Funciona: o Q do hub abre Praga com bots |
-| Tela de modos de jogo | Dá para jogar a Caçada de Sangue (solo); trios, duplas e mata-mata em equipe aparecem bloqueados, como em breve |
+| Tela de modos de jogo | Dá para jogar a Caçada de Sangue (solo, com um ressurgimento) e o Ranqueado (solo, sem ressurgimento e sem guardar classificação); trios, duplas e mata-mata em equipe aparecem bloqueados, como em breve |
 | Instalador (UE4SS e configuração do jogo) | Funciona; desfazer testado só numa instalação sem jogar |
 | Aviso de fim de partida (mod) | A fazer |
 | Cosméticos | O servidor libera todos os 2.031 (roupas, cabelos, tatuagens, emotes, cartões) e o jogo aceita; o visual fica salvo, volta ao reabrir o jogo e aparece na partida (no guarda-roupa, clique duas vezes na peça para equipar). As peças são limitadas por clã e tipo de corpo, como no original |
