@@ -38,7 +38,7 @@ local cityWaves = obj {
 }
 local cityGas = obj { GetFullName = function() return "TBP_HolyIncense_C GL_Gameplay.x" end, ValidForGameType = 1, WaveComponent = cityWaves,
     InitialVertices = { { X = 0, Y = 0 }, { X = 1000, Y = 0 }, { X = 0, Y = 1000 } },
-    IsLocationInsideHolyIncense = function(_, at, next) assert(next == true); return gasAt ~= nil and at.X == gasAt end, K2_DestroyActor = function() error("must keep the gas of the city") end }
+    IsLocationInsideHolyIncense = function(_, at, next) return gasAt ~= nil and at.X == gasAt end, K2_DestroyActor = function() error("must keep the gas of the city") end }
 local sewerGas = obj { GetFullName = function() return "TBP_HolyIncense_C GL_HannesTutorial_02.x" end, ValidForGameType = 2 }
 local function weak(object) return { Get = function() return object end } end
 local gameState = setmetatable({ IsValid = function() return true end }, {
@@ -59,7 +59,7 @@ local objectives = obj {
     SetVisibility = function(self, v) self.visibility = v; hidden = hidden + 1 end,
 }
 local listening, unlocked = true, 0
-local hazes = 0
+local hazes, taken = 0, 0
 local bullets, refills, reloads, powers, iconSetups = obj(), 0, 0, {}, 0
 local mode = obj {
     UnlockPlayer = function() unlocked = unlocked + 1 end,
@@ -78,6 +78,7 @@ local mode = obj {
             PlayerDownedAudioEvent = silence, TargetDownedAudioEvent = obj(), DeathNotifierAkAudioEvent = obj(),
             Pawn = pawn, LocalAIController = newMind(), DamageFeedbackComponent = obj(),
             PlayerState = obj { CharacterAppearance = { PersistentAppearance = {} }, OnRep_CharacterAppearance = function(self) outfits[#outfits + 1] = self.CharacterAppearance end },
+            Server_KillSelf = function() pawn.dead = true; taken = taken + 1 end,
             TryReload = function() reloads = reloads + 1; pawn.dry = false end,
             EquipWeaponForSlot = function(_, slot) equipped = equipped + 1; assert(slot == (equipped % 2 == 1 and 3 or 0)); return true end,
             HasRangedWeaponCurrentlyEquipped = function() return true end,
@@ -407,6 +408,9 @@ do
     game.LocalPlayers = { lone }; press(3); map = "World /Game/Generated/WorldStreaming/ML_Prague_Streamed.ML_Prague_Streamed"
     state.HolyIncense = cityGas; fill()
     playing = false; steps(1); playing = true; steps(24); assert(counter.alive == 40)
+    local victim = game.LocalPlayers[5].PlayerController.Pawn
+    victim.at, gasAt = { X = here + 300, Y = 0, Z = 0 }, here + 300; steps(10); assert(taken == 0, "the gas takes its time")
+    steps(25); assert(taken == 1 and victim.dead and counter.alive == 39, "whoever stays in the gas must die"); gasAt, victim.dead = nil, false
     controller.Pawn.dead = true; steps(4); assert(losses == 1 and summaries == 0, "must show the defeat once"); steps(4); assert(summaries == 1, "must go on to the summary once"); table.remove(commands)
 end
 map = "World /Game/ML_Boot"; steps(1); game.LocalPlayers = {}; travel = "hub"; steps(2)

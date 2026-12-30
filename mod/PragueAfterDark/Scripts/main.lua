@@ -17,6 +17,7 @@ local CITY_PLAYERS = 40  -- in a match in Prague; bots fill the places nobody to
 local BATCH = 3          -- bots created per step, so the game does not freeze
 local MAX_PLAYERS = 64   -- the game allows 8 local players, and bots count
 local WAVE_SIZES = { 0.753, 0.493, 0.285, 0.1, 0.01 }  -- 57, 24, 8, 1 and 0% of the city, as in the original table
+local GAS_LIMIT = 30     -- seconds a bot lasts in the red gas, about what it takes to kill who does not heal
 local REAL_MATCH, TUTORIAL_GAME = 1, 2  -- kinds of match; the game thinks this is the second
 local GAS_SIZE = 1000000 -- circumference of the safe area, in centimeters
 local CIVILIANS = { CIV = 280, CIV_HIGH = 50 }  -- people in the city, as in real matches (DT_NpcSpawnBudget)
@@ -81,6 +82,7 @@ local armed = {}         -- bots that already got their weapon
 local ownMap = nil       -- last map this mod opened; the real tutorial is not one
 local movieSkipped = false
 local arrivedAt = nil    -- when the player was taken to a street in Prague
+local inGas = {}         -- since when each bot is in the red gas
 local haven = nil        -- where the red gas closes
 local cityGas = false    -- the red gas of the real matches is in this map
 local ownGas = false     -- this map already has our red gas
@@ -685,6 +687,28 @@ local function bodyOf(i)
     return valid(pawn) and not pawn:IsDead() and pawn or nil
 end
 
+-- The red gas hurts bots, but one that keeps healing, or that is down with nobody around, could
+-- stay alive inside it and hold the end of the match forever. The player is never touched.
+local function gasToll()
+    if not (cityGas and started and firstBot) or ended then return end
+    local gas = UEHelpers.GetWorld().GameState.HolyIncense:Get()
+    if not valid(gas) then return end
+    for i = firstBot, #UEHelpers.GetGameInstance().LocalPlayers do
+        local body = bodyOf(i)
+        if not body or not gas:IsLocationInsideHolyIncense(body:K2_GetActorLocation(), false) then
+            inGas[i] = nil
+        else
+            inGas[i] = inGas[i] or os.time()
+            if os.time() - inGas[i] >= GAS_LIMIT then
+                -- This only downs who is standing; the next time, soon after, finishes them.
+                inGas[i] = os.time() - GAS_LIMIT + 10
+                UEHelpers.GetGameInstance().LocalPlayers[i].PlayerController:Server_KillSelf()
+                log("the red gas took bot " .. i)
+            end
+        end
+    end
+end
+
 -- Puts each new bot near the player, once its body exists, and keeps it
 -- fighting: the tutorial mode gives bots a behavior that stands still, and the one real
 -- matches use is stored in their controller. Asking for the current behavior does nothing.
@@ -903,7 +927,7 @@ local function step()
         lastMap, since, botsAdded = map, os.time(), false
         firstBot, placed, awake, armed, still = nil, {}, {}, {}, {}
         skills, queued, hunters, spared = {}, 0, {}, {}
-        started, ended, places, lostAt, haven = nil, false, nil, nil, nil
+        started, ended, places, lostAt, haven, inGas = nil, false, nil, nil, nil, {}
         arrivedAt, released, ownGas, searching, hubDressed = nil, false, false, false, false
         log("map: " .. map)
     end
@@ -927,6 +951,7 @@ local function step()
     guideBots()
     guarded(followMatch)
     guarded(drawWaves)
+    guarded(gasToll)
     guarded(populate)
 end
 
