@@ -23,7 +23,8 @@ Os servidores oficiais fecharam em 28/04/2026. A ideia é um servidor local que 
 | Botão de matchmaking | Funciona: o Q do hub abre Praga com bots |
 | Instalador (UE4SS e configuração do jogo) | Funciona; desfazer testado só numa instalação sem jogar |
 | Aviso de fim de partida (mod) | A fazer |
-| Itens, personagens e temporada | A fazer |
+| Cosméticos | O servidor libera todos os 2.035 (roupas, cabelos, tatuagens, emotes, cartões); ainda não visto no jogo |
+| Temporada, passe de batalha e loja | A fazer |
 | Conquistas da Steam | Em investigação |
 | Praga com bots | Abre numa rua aleatória com 5 bots que lutam; ainda sem civis nem soldados |
 | Regras de battle royale | Em investigação |
@@ -91,7 +92,7 @@ Se o jogo pedir uma conta, não use uma senha de verdade: nada confere a senha.
 | F3 | Abre Praga numa rua aleatória; 5 bots aparecem após alguns segundos. No hub, o F3 é o menu de amigos do jogo: use o Q lá |
 | F4 | Abre o hub |
 | F5 | Inicia o tutorial |
-| F6 | Muda o nível dos bots: fácil, normal (padrão) ou difícil. Nada aparece na tela, e volta ao normal ao fechar o jogo |
+| F6 | Muda o nível dos bots: fácil, médio ou o nível original do jogo (padrão). Nada aparece na tela, e volta ao original ao fechar o jogo |
 
 ### Testes
 

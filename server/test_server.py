@@ -51,7 +51,9 @@ class ServerTest(unittest.TestCase):
     def test_new_account_is_empty(self):
         t = self.transactional()
         self.assertEqual((t["GenericExps"]["player"], t["PremiumCurrencyBalance"]), ({"Level": 1, "Exp": 0}, 0))
-        self.assertEqual(t["InventoryItems"], {})
+        owned = t["InventoryItems"]
+        self.assertGreater(len(owned), 2000)
+        self.assertTrue(all(code.isdecimal() and 0 < int(code) < 2 ** 64 and count == 1 for code, count in owned.items()))
 
     def test_levels_up_and_survives_restart(self):
         s, r = self.request("/local/match", {"id": "m1", "seconds": 1200, "kills": 5})

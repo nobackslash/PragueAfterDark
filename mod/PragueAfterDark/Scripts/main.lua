@@ -45,7 +45,7 @@ local movieSkipped = false
 local arrivedAt = nil    -- when the player was taken to a street in Prague
 local ownGas = false     -- this map already has our red gas
 local released = false   -- the player can move in Prague
-local difficulty = 2     -- position in DIFFICULTIES
+local difficulty = 3  -- the last one is what the game itself uses
 local videoPending = false -- the training video was still to be shown
 local searching = false   -- a match was asked for since the player became ready
 local hubIncomplete = false -- the hub was opened before its own parts were loaded
@@ -377,6 +377,9 @@ local function guideBots()
             guarded(unstick, i, bot, player.Pawn:K2_GetActorLocation())
             if not armed[i] then
                 armed[i] = true  -- even if it fails, so it is not repeated
+                -- Bots play on this same screen: without this, the numbers of the damage they
+                -- cause show up here and give them away from afar. The game accepts none.
+                bot.DamageFeedbackComponent = nil
                 guarded(arm, i, bot)
             end
             local mind = bot.LocalAIController

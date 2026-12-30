@@ -54,8 +54,10 @@ Play Bloodhunt offline with real progression: a new account starts with nothing,
 - Leaving the hub closed the game: it announces that the player is no longer ready, and the menu answers by asking for the keys of a controller without input (`GetKeysForAction`). The mod clears the listeners of `OnGroupReadyStateChanged` before leaving.
 - The first Q shows the game's two-minute rules video. The game forgets it was shown, so the mod keeps a file next to the game's saved files and the video plays only once.
 - The mode card was locked as "group too large" because the group size field is `GroupSize`, not `GroupingMode`.
-- The tutorial's bots have difficulty 0; the game's setting is 1. The mod uses 0.6 (F6 changes it). In the arena they downed a player standing still within seconds. Not measured in Prague.
+- The tutorial's bots have difficulty 0; the game's setting is 1. The mod uses 1 (F6 changes it). At 0.6 they downed a player standing still in the arena within seconds, but were easy to beat in Prague.
 - Everyone in a real match is born with a common pistol and 36 bullets, unless they already carry a gun (modes with respawn can turn this off). The tutorial mode skips that, so the mod does it. Seen in the game: Prague's bots carry the pistol and pick up better weapons on their own. Giving it to the player is only covered by the tests so far.
+- Bots are local players, so the numbers of the damage they caused appeared on the player's screen, even from far away. The mod removes their `DamageFeedbackComponent`; the game checks that it exists before using it.
+- The game's item catalogue (`TBP_ItemDatabase`) has 3,073 entries, each with a numeric code; 177 are free for everyone. `InventoryItems` in `/playerdata/player` lists what the player owns: a map from code, as text, to amount. The server sends the 2,035 locked cosmetics (`server/cosmetics.txt`). Perks, currencies, XP rewards and the four battle passes (seasons 0 to 3) are left out, to be earned. The key format was read from the structures and an error message; not confirmed in the game yet.
 - The server keeps the character's looks (`/player/characters/N/data`) and the tests cover it, but the game has not been seen sending them yet.
 
 Everything below comes from reading the game files. It shows what exists, not that it works.

@@ -50,7 +50,7 @@ local mode = obj {
         pawn = obj { CombatComponent = combat, InventoryComponent = inventory, at = { X = 0, Y = 0 }, IsDead = function(self) return self.dead end,
             K2_GetActorLocation = function(self) return self.at end, K2_TeleportTo = function(_, spot) pawn.at = spot; assert(spot.X and spot.Z == 100); moved = moved + 1; places[spot.X] = true; return true end }
         game.LocalPlayers[#game.LocalPlayers + 1] = obj { PlayerController = obj {
-            Pawn = pawn, LocalAIController = newMind(),
+            Pawn = pawn, LocalAIController = newMind(), DamageFeedbackComponent = obj(),
             EquipWeaponForSlot = function() equipped = equipped + 1; return true end,
             HasRangedWeaponCurrentlyEquipped = function() return true end,
         } }
@@ -174,11 +174,12 @@ controller.Pawn = carrier { K2_GetActorLocation = function() return { X = 0, Y =
 assert(viewport.MaxSplitscreenPlayers == 32, "must make room for the bots")
 assert(moved == 5, "must place each bot once")
 for _, m in ipairs(minds) do assert(m.running == fight, "must give each bot the fighting behavior") end
-assert(mode.BotDifficulty == 0.6 and minds[1].BotDifficulty == 0.6, "must raise the difficulty of the bots")
-press(6); steps(1); assert(minds[1].BotDifficulty == 1); press(6); steps(1); assert(minds[1].BotDifficulty == 0.3); press(6)
+assert(mode.BotDifficulty == 1 and minds[1].BotDifficulty == 1, "must raise the difficulty of the bots")
+press(6); steps(1); assert(minds[1].BotDifficulty == 0.3); press(6); steps(1); assert(minds[1].BotDifficulty == 0.6); press(6)
 assert(counter.visible == 0 and #searches == 2, "must leave matches alone")
 assert(weapons == 5 and equipped == 5, "must arm each bot once")
 assert(gifts == 1, "must give the player the starting weapon once"); gun = true
+for i = 2, 6 do assert(not game.LocalPlayers[i].PlayerController.DamageFeedbackComponent, "must hide the damage caused by bots") end
 assert(gases == 1 and state.HolyIncense.hidden, "must create the hidden red gas")
 assert(state.HolyIncense.WaveComponent.CurrentCircumference == 1000000, "must give the gas a size")
 press(2); steps(2); assert(bots == 10 and weapons == 10)

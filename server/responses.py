@@ -16,6 +16,8 @@ PLAYER_NAME = "Player"
 TOKEN = "local-token"
 ONE_YEAR = 365 * 24 * 3600
 QOS_PORT = 3074
+# Codes of the game's cosmetics that not everyone has. Perks, currencies and battle passes stay out.
+COSMETICS = (Path(__file__).resolve().parent / "cosmetics.txt").read_text("ascii").split()
 ASSETS = Path(__file__).resolve().parent / "assets"
 # Nothing answers HTTPS here: this only keeps the login library away from the internet.
 LOCAL_HTTPS = "https://127.0.0.1:8080"
@@ -81,7 +83,7 @@ def player(profile):
             # Archetypes would be "Arch_1" to "Arch_8".
             # Assumption: Exp is the XP into the level, not the total.
             "GenericExps": {"player": {"Level": profile["level"], "Exp": profile["level_xp"]}},
-            "InventoryItems": {},
+            "InventoryItems": dict.fromkeys(COSMETICS, 1),
             "CustomizationConfigs": {},
             "Rating": 0.0,
             "RankPoints": 0,
