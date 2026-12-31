@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -38,6 +39,8 @@ SERVER = "http://127.0.0.1:8080"
 
 UE4SS_URL = "https://github.com/UE4SS-RE/RE-UE4SS/releases/download/v4.0.0/UE4SS_v4.0.0.zip"
 UE4SS_SHA256 = "251ad0d1381a241750e036f5918cbf2b5d7ec58ebc608cb2dd09d459d0c81e45"
+# The maps open as the tutorial, which calls everybody "Tutorial". The mod reads the name here.
+NAME_FILE = Path(tempfile.gettempdir()) / "PragueAfterDark-name.txt"
 MODS_TXT = "PragueAfterDark : 1\n"  # the example mods that ship with UE4SS stay off
 
 SETTINGS = {
@@ -78,6 +81,16 @@ def find_game():
             name = re.search(r'"installdir"\s+"([^"]+)"', manifest.read_text(encoding="utf-8"))
             return library / "steamapps" / "common" / name.group(1)
     raise Problem("Bloodhunt is not installed in Steam. Use --game to point to its folder.")
+
+
+def steam_name():
+    """The name the player uses in Steam, or nothing if Steam does not tell."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
+            return str(winreg.QueryValueEx(key, "LastGameNameUsed")[0]).strip()
+    except OSError:
+        return ""
 
 
 def binaries(game):
@@ -288,6 +301,7 @@ def play(game):
     if game_running():
         raise Problem("The game is already open.")
     update_mod(folder)
+    NAME_FILE.write_text(steam_name(), encoding="utf-8")
     server = subprocess.Popen([sys.executable, str(ROOT / "server" / "server.py")])
     try:
         for _ in range(50):

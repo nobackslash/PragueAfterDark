@@ -111,6 +111,8 @@ local kills = 0          -- of the player in this match
 local landing = nil      -- where the player is coming back, until the feet touch the ground
 local safeUntil = nil   -- the player is back but still out of reach
 local readyHeard, giveUp = false, false
+-- What the match counts for the player, and its summary. In a table because Lua allows 200 locals.
+local recap = {}
 local queueTicks = nil    -- how long the count of the match found is running
 local modeToTell = false -- the menu does not know yet which mode was chosen
 local noticeTexts = {}   -- the text on the screen of each notice of the red gas
@@ -244,6 +246,7 @@ local function openMap(name)
         return false
     end
     log("opening: " .. name)
+    recap.left = true
     if name == "prague" then guarded(showCover) end
     removeBots()
     guarded(chooseParts, name)
@@ -1168,6 +1171,186 @@ local function land()
     end
 end
 
+-- The tutorial mode names everybody "Tutorial".
+local function putName()
+    local player = human()
+    local state = player and player.PlayerState
+    if not (state and valid(state)) or state:GetPlayerName():ToString() ~= "Tutorial" then return end
+    local file = io.open((os.getenv("TEMP") or ".") .. "\\PragueAfterDark-name.txt", "r")
+    local name = file and file:read("l")
+    if file then file:close() end
+    if not name or name == "" then return end
+    state.PlayerNamePrivate = name
+    state:OnRep_PlayerName()
+    log("the player has a name again")
+end
+
+do
+    -- The local server keeps the match left in the first file and answers in the second.
+    local MATCH_FILE = (os.getenv("TEMP") or ".") .. "\\PragueAfterDark-match.txt"
+    local SUMMARY_FILE = (os.getenv("TEMP") or ".") .. "\\PragueAfterDark-summary.txt"
+    -- The cards of the summary, in the original order, with their ETigerSeasonMatchStatType.
+    local CARDS = { { "kills", 2 }, { "assists", 3 }, { "place", 0 }, { "diableries", 4 }, { "damage", 5 } }
+    local FILL_WAIT = 3      -- seconds the summary takes to open
+    local TAB_TIME = 12      -- seconds before the summary goes on to the next tab by itself
+    local assists, diableries, damage, drained, hurt = 0, 0, 0, {}, {}
+    local summary = nil      -- what is left to do with the summary of the last match
+
+    function recap.reset()
+        assists, diableries, damage, drained, hurt = 0, 0, 0, {}, {}
+        summary = summary and { id = summary.id }  -- the summary opens in a map of its own
+    end
+
+    -- Offline the game writes each hit in the recap of both sides, so the hits are added up here.
+    function recap.hit(victim, amount, from)
+        if not started or ended or not valid(from) then return end
+        local player = human()
+        local own = player and player.Pawn
+        if not (own and valid(own)) or from:GetAddress() ~= own:GetAddress() or victim:GetAddress() == own:GetAddress() then return end
+        damage = damage + amount
+        local id = victim.PlayerState.PlayerId
+        hurt[id] = (hurt[id] or 0) + amount
+    end
+
+    -- Who falls in the middle of a diablerie is only credited to who killed.
+    function recap.watch()
+        if not started or ended then return end
+        local players = UEHelpers.GetGameInstance().LocalPlayers
+        for i = 2, #players do
+            local seat = players[i].PlayerController
+            local body = valid(seat) and seat.Pawn
+            if body and valid(body) and not fallen[i] then drained[i] = body.bIsDowned and body:IsGettingDiablerized() end
+        end
+    end
+
+    function recap.credit(i, seat)
+        local killer, player = seat.PlayerState.Killer, human()
+        local own, victim = player.Pawn, seat.PlayerState.PlayerId
+        if valid(killer) and valid(own) and killer:GetAddress() == own:GetAddress() then
+            kills = kills + 1
+            if drained[i] then diableries = diableries + 1 end
+        elseif hurt[victim] then
+            assists = assists + 1
+        end
+        hurt[victim], drained[i] = nil, nil  -- who comes back starts over
+    end
+
+    function recap.report(place)
+        local player = human()
+        local matchId = ("m%d-%d"):format(os.time(), math.random(1000000))
+        summary = { id = matchId }
+        recap.left = false
+        os.remove(SUMMARY_FILE)
+        local file = assert(io.open(MATCH_FILE .. ".tmp", "w"))
+        for name, value in pairs({ id = matchId, seconds = os.time() - recap.beganAt, kills = kills, assists = assists, diableries = diableries,
+            damage = damage, place = place, players = started, archetype = player.PlayerState.ArchetypeType }) do
+            file:write(name, "=", type(value) == "number" and ("%d"):format(value // 1) or value, "\n")
+        end
+        file:close()
+        os.remove(MATCH_FILE)
+        assert(os.rename(MATCH_FILE .. ".tmp", MATCH_FILE))
+        log(("the match counted %d kills, %d assists and %d diableries"):format(kills, assists, diableries))
+    end
+
+    local function readSummary()
+        local file = io.open(SUMMARY_FILE, "r")
+        if not file then return end
+        local answer = {}
+        for line in file:lines() do
+            local name, value = line:match("^([%w_]+)=(.*)$")
+            if name then answer[name] = value end
+        end
+        file:close()
+        return answer.id == summary.id and answer or nil
+    end
+
+    -- The numbers go into the screen's own structure: one made here would arrive empty.
+    local function fillSummary(screen, answer)
+        local levels, game = {}, UEHelpers.GetGameInstance()
+        for total in answer.levels:gmatch("%d+") do levels[#levels + 1] = tonumber(total) end
+        for _, table in ipairs { game:GetPlayerExpRequirements(), game:GetArchetypeExpRequirements() } do
+            table.ExpLevelRequirements.ExpRequirements = levels
+        end
+        local stats = screen.Tiger_Match_Stats
+        local own, cards = stats.OwnPlayerStats, {}
+        own.PlayerExpBeforeSession, own.PlayerExperienceAccumulated = tonumber(answer.before), tonumber(answer.gained)
+        own.ArchetypeExpBeforeSession, own.ArchetypeExperienceAccumulated = tonumber(answer.archetype_before), tonumber(answer.gained)
+        own.ArchetypeType = human().PlayerState.ArchetypeType
+        for i, card in ipairs(CARDS) do
+            local value, average, record = answer[card[1]]:match("^(%d+),([%d.]+),(%d)$")
+            cards[i] = { MatchStatType = card[2], MatchStatValue = tonumber(value), SeasonAverage = tonumber(average), bIsNewSeasonBest = record == "1" }
+            if card[1] == "place" then
+                local place = stats.PlayerMatchStats.Placement
+                place.MatchStatType, place.MatchStatValue, place.SeasonAverage, place.bIsNewSeasonBest = card[2], tonumber(value), tonumber(average), record == "1"
+            end
+        end
+        stats.PlayerMatchStats.Stats = cards
+        stats.InitialGroupCount = started or CITY_PLAYERS
+        screen:StatsReceived(stats)
+    end
+
+    -- One press of a key arrives more than once. At the last tab the second one already means leaving.
+    local function keepLastTab(screen)
+        if summary and screen.CurrentScreenIndex ~= summary.tab then screen.bHasMoreScreensToShow = true end
+    end
+
+    -- The match is ready at once here too, with the count this screen has for it. A press in the
+    -- meantime gives up.
+    local function playAgain(screen)
+        if not screen.bHasSkippedElysium then summary.queued, summary.found = nil, nil return end
+        summary.queued = summary.queued or os.time()
+        local waited = os.time() - summary.queued
+        if waited >= QUEUE_WAIT and not summary.found then
+            summary.found = true
+            log("match found from the summary")
+            screen:FoundSession()
+        elseif waited >= 2 * QUEUE_WAIT + 1 and not recap.left then
+            openMap("prague")
+        end
+    end
+
+    -- The summary waits for numbers that came from the official servers, and then for somebody to turn its tabs.
+    function recap.run()
+        if not summary then return end
+        local screen
+        for _, one in ipairs(FindAllOf("TBP_UI_PostMatchScreen_C") or {}) do
+            if valid(one) and one:IsInViewport() then screen = one end
+        end
+        if not screen then return end
+        if not summary.filled then
+            summary.seen = summary.seen or os.time()
+            if os.time() - summary.seen < FILL_WAIT then return end  -- numbers that come while it opens show nothing
+            local answer = readSummary()
+            if not answer then return end
+            summary.filled, summary.tab, summary.since = true, 0, os.time()
+            fillSummary(screen, answer)
+            local class = screen:GetClass():GetFullName():match(" (.*)$")
+            RegisterHook(class .. ":OnInteractionPressed", function(pressed) guarded(keepLastTab, pressed:get()) end)
+            RegisterHook(class .. ":OnClickRequeue", function(pressed)
+                if summary and summary.queue == nil then summary.queue = pressed:get().bHasSkippedElysium end
+            end)
+            log("summary filled: " .. answer.gained .. " XP")
+            return
+        end
+        -- The queue is turned on and off by each arrival; the first one tells what the player wants.
+        if summary.queue ~= nil then
+            if screen.bHasSkippedElysium ~= summary.queue then screen["Handle Instant Requeue"](screen) end
+            summary.queue = nil
+        end
+        playAgain(screen)
+        local last = {}
+        screen:IsLastScreen(last)
+        if screen.CurrentScreenIndex ~= summary.tab then
+            summary.tab, summary.since = screen.CurrentScreenIndex, os.time()
+        elseif not last.bIsLastScreen and os.time() - summary.since >= TAB_TIME then
+            summary.since = os.time()
+            screen:ShowNextSection()
+        end
+        -- Without this, the next key leaves for the hub right after the cards.
+        screen.bHasMoreScreensToShow = not last.bIsLastScreen or os.time() - summary.since < 2
+    end
+end
+
 -- Notes who fell, with the credit the game gives for it, and brings back who still has a life.
 -- Returns whether the player is still in the match.
 local function stillIn(i)
@@ -1179,8 +1362,7 @@ local function stillIn(i)
     local body = valid(seat) and seat.Pawn
     if not fallen[i] then
         fallen[i] = os.time()
-        local killer, own = valid(seat) and valid(seat.PlayerState) and seat.PlayerState.Killer, human().Pawn
-        if i > 1 and killer and valid(killer) and valid(own) and killer:GetAddress() == own:GetAddress() then kills = kills + 1 end
+        if i > 1 and valid(seat) and valid(seat.PlayerState) then guarded(recap.credit, i, seat) end
     end
     if not (body and valid(body)) then return false end
     if (lives[i] or 0) >= LIVES or not respawnsOpen() then
@@ -1212,7 +1394,7 @@ local function followMatch()
         bodyOf(1).bCanBeDamaged = true
     end
     if not started then
-        started = alive
+        started, recap.beganAt = alive, os.time()
         log("the match begins with " .. started .. " players")
         guarded(startGas)
     end
@@ -1228,6 +1410,7 @@ local function followMatch()
         local byPlayer = 1
         player:Client_ShowDeathScreen(alive + 1, started, 0, byPlayer, true)
         log("the player lost in place " .. alive + 1)
+        guarded(recap.report, alive + 1)
     elseif alive == 1 and started > 1 then
         ended = true
         -- Client_ShowWinScreen gives up outside the game's own match mode. The screen itself does
@@ -1235,6 +1418,7 @@ local function followMatch()
         local screen = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary"):Create(UEHelpers.GetWorld(), StaticFindObject(WIN_SCREEN), player)
         screen:AddToViewport(50)
         log("the player won")
+        guarded(recap.report, 1)
     end
 end
 
@@ -1272,6 +1456,7 @@ local function step()
         skills, queued, hunters, spared, clans, brawlers = {}, 0, {}, {}, {}, {}
         started, ended, places, lostAt, haven, inGas, taken = nil, false, nil, nil, nil, {}, {}
         lives, fallen, kills, safeUntil, landing = {}, {}, 0, nil, nil
+        recap.reset()
         arrivedAt, released, ownGas, searching, hubDressed, queueTicks, readyHeard = nil, false, false, false, false, nil, false
         log("map: " .. map)
     end
@@ -1290,6 +1475,7 @@ local function step()
     travel()
     guarded(hideObjectives)
     guarded(runHub)
+    guarded(putName)
     guarded(spawnBots)
     guideBots()
     guarded(followMatch)
@@ -1303,6 +1489,10 @@ end
 local function every(interval, callback)
     LoopInGameThreadWithDelay(interval, function() guarded(callback) end)
 end
+
+RegisterHook("/Script/Tiger.TigerPlayer:Multicast_OnDamageTaken", function(victim, amount, from)
+    guarded(recap.hit, victim:get(), amount:get(), from:get())
+end)
 
 RegisterHook(PICK_MODE, function(_, id)
     chosenMode = id:get():ToString()
@@ -1324,6 +1514,8 @@ every(NOTICE_MS, land)
 every(NOTICE_MS, fixPauseMenu)
 every(NOTICE_MS, tellMode)
 every(NOTICE_MS, queueUp)
+every(NOTICE_MS, recap.run)
+every(HUNT_MS, recap.watch)
 every(HUNT_MS, brawl)
 every(SOLDIER_MS, soldiersFire)
 

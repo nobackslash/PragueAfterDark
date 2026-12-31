@@ -8,7 +8,7 @@ A fan project to play **Vampire: The Masquerade - Bloodhunt** offline with real 
 
 The official servers shut down on April 28, 2026. The idea is a local server that takes over their role.
 
-> **Work in progress.** Matches in Prague can be played from start to finish against bots. XP, levels and the battle pass are not connected to the game yet.
+> **Work in progress.** Matches in Prague can be played from start to finish against bots. Each match gives XP and levels that stay saved; the battle pass and the challenges are not connected yet.
 
 ## Status
 
@@ -31,14 +31,15 @@ The official servers shut down on April 28, 2026. The idea is a local server tha
 | Victory, defeat and return | ✅ | The original screens, then the Elysium |
 | Pause menu in the match | ✅ | Opens with ESC; leaving the match through it was not tested |
 | Kill counter | 🧪 | Only tested outside the game |
-| Accounts, XP and levels in the server | 🧪 | Not connected to matches yet; the XP curve is an approximation |
+| Match summary | ✅ | The original cards with your real numbers, averages and new records, and the key to go straight to the next match. Seen after defeats; not yet after a victory |
+| XP and levels at the end of the match | ✅ | Player and archetype, saved in the local server; the XP curve is an approximation |
+| Your Steam name in the game | ✅ | |
 
 ### Roadmap
 
 | Part | Status | Details |
 |---|:---:|---|
-| Match summary | 🚧 | The original cards with your real numbers, averages and records |
-| XP at the end of the match | 🚧 | Player and archetype levels, with the reason for each gain |
+| Archetype progression | 🚧 | The perks and rewards of each level, locked until you reach it |
 | Launcher | 🚧 | Not released yet: one program to install, play and uninstall, without needing Python |
 | Match opening | 📋 | Pick the area on the map and the archetype, then the original entrance and countdown |
 | Battle passes | 📋 | One at a time, from first to last, unlocking cosmetics by playing |

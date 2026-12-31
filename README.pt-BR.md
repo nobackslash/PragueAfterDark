@@ -8,7 +8,7 @@ Projeto de fã para jogar **Vampire: The Masquerade - Bloodhunt** offline, com p
 
 Os servidores oficiais fecharam em 28/04/2026. A ideia é um servidor local que assuma o papel deles.
 
-> **Em desenvolvimento.** Já dá para jogar partidas em Praga do começo ao fim contra bots. XP, níveis e passe de batalha ainda não estão ligados ao jogo.
+> **Em desenvolvimento.** Já dá para jogar partidas em Praga do começo ao fim contra bots. Cada partida dá XP e níveis que ficam salvos; o passe de batalha e os desafios ainda não estão ligados.
 
 ## Situação
 
@@ -31,14 +31,15 @@ Os servidores oficiais fecharam em 28/04/2026. A ideia é um servidor local que 
 | Vitória, derrota e volta | ✅ | As telas originais e depois o Elysium |
 | Menu de pausa na partida | ✅ | Abre com ESC; sair da partida por ele ainda não foi testado |
 | Contador de abates | 🧪 | Testado só fora do jogo |
-| Conta, XP e nível no servidor | 🧪 | Ainda sem ligação com as partidas; a curva de XP é uma aproximação |
+| Resumo da partida | ✅ | As cartas originais com seus números reais, médias e novos recordes, e a tecla para ir direto à próxima partida. Visto depois de derrotas; ainda não depois de uma vitória |
+| XP e níveis no fim da partida | ✅ | Do jogador e do arquétipo, salvos no servidor local; a curva de XP é uma aproximação |
+| Seu nome da Steam no jogo | ✅ | |
 
 ### Roadmap
 
 | Parte | Situação | Detalhes |
 |---|:---:|---|
-| Resumo da partida | 🚧 | As cartas originais com seus números reais, médias e recordes |
-| XP no fim da partida | 🚧 | Nível do jogador e do arquétipo, com o motivo de cada ganho |
+| Progressão do arquétipo | 🚧 | As vantagens e recompensas de cada nível, travadas até você chegar nele |
 | Launcher | 🚧 | Ainda não lançado: um programa só para instalar, jogar e desinstalar, sem precisar de Python |
 | Abertura da partida | 📋 | Escolher a área no mapa e o arquétipo, depois a entrada e a contagem originais |
 | Passes de batalha | 📋 | Um por vez, do primeiro ao último, liberando cosméticos ao jogar |

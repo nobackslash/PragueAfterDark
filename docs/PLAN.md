@@ -63,13 +63,15 @@ The measure of success: somebody who does not know about the project should look
 
 **Next, once the match works** (asked for by the owner)
 - [ ] The opening of the match, as in the owner's pictures: pick the area on the map (a random one without a choice), pick the archetype, wait for the players, then the picture dissolves into the street, the character walks in and everybody stands still during "match starts in"
-- [ ] Records and averages of the summary, kept by the local server
+- [x] Records and averages of the summary, kept by the local server. Seen in the game
 - [ ] Battle passes one at a time, in order, from the first to the last. Finishing one starts the next, and the cosmetics come from them instead of being all there at the start
 - [ ] The panel of the Elysium with the tier of the pass and the tracked challenges
 - [ ] The "new rewards" screen when coming back to the Elysium
 - [ ] The spectator screen, after losing
-- [ ] Fill in the summary of the match, which opens empty today, with what the original showed: place, kills, damage, time alive and the XP earned
-- [ ] Tie every system to the progression, right after the match is solid: XP reported at the end of a match, levels and what they unlock
+- [x] Fill in the summary of the match: cards, player level, archetype level, and the key that queues again. Seen in the game after defeats, not yet after a victory
+- [x] The Steam name in place of "Tutorial", the name the tutorial mode gives to everybody. Seen in the game
+- [x] XP reported at the end of a match, for the player and the archetype
+- [ ] Tie every system to the progression: what each player and archetype level unlocks, locked until then
 - [ ] Tie the challenges to the game, with the XP they give
 - [ ] Go through every Steam achievement and check that it can still be earned offline by playing. Where the original condition became impossible (killing other players, for example), adapt the condition so that bots count. Never unlock one that was not earned
 - [ ] The characters of the Elysium: people to talk to and their missions. The menu says "talk to Custos, caretaker of the Elysium" to start them. Everything seems to be in the game, loaded in the hub but with nobody created: `TBP_NPC_Primogen_C` and one class for each primogen (Brujah, Nosferatu, Toreador, Ventrue), the dialogue lists `DA_NPC_Dialogue_*` (Custos is the `Keeper`), their animations, voices and the quest conditions
@@ -149,7 +151,9 @@ Everything below comes from reading the game files. It shows what exists, not th
 - `Client_ShowWinScreen` gives up without the match game state, but its screen, `TBP_UI_WinScreen`, can be created directly. Seen in the game: the victory, then the summary of the match with its countdown, then the hub, all by the game itself. `Client_ShowDeathScreen` does not have that check.
 - The survivor counter shows "?" until `UpdatePlayerCount` is called; with the number given, it shows it. Calling it on the copy that belongs to the spectator screen's template closes the game.
 - Respawn is a feature of the original mode (`TBP_RespawnFeature`): one extra life, back after 8 seconds, 8 seconds out of reach, off from the fourth wave of the gas on, full health. The game's own text says it is turned off in Ranked. The original server drove it, so the mod follows the same numbers and calls the game's `Multicast_RespawnPlayerWithTransform`. Feeding on some civilians gave a life back in the original; not done yet
-- `TigerMatchRecapComponent`, in the state of each player, already adds up the damage dealt and taken, the healing and the downs of the match: it can fill the summary
+- `TigerMatchRecapComponent`, in the state of each player, adds up the damage of the match, but offline each hit goes into `OutgoingDamage` of both sides. `TigerPlayer:Multicast_OnDamageTaken` tells each hit once, with who gave it
+- The summary (`TBP_UI_PostMatchScreen_C`) opens in a map of its own, `ML_Transfer`. The numbers go into `Tiger_Match_Stats` some seconds later, followed by `StatsReceived`: earlier they show nothing. Each call after the first also turns a tab. Its level tables start empty and hold the total XP of each level, counting from level 0
+- Keys arrive more than once at the summary, so one press can count as two
 - There is also a PvP arena map (`ML_PvPArena_2`), 14 Prague areas for smaller modes, and the team deathmatch rules.
 
 **Progression**
@@ -193,7 +197,7 @@ An approximation based on player reports in a [PSNProfiles thread](https://forum
 - level 50 after about 420 matches and 40 hours in matches;
 - short matches needed per level: about 8 at level 23, 10 at 25 and 20 at 38.
 
-XP per kill is set to zero and should be revisited, since the executable suggests eliminations gave XP.
+Eliminations, assists, diableries, damage and place now add to the XP of a match, so that an average match still gives what those reports suggest.
 
 ## Visual identity
 

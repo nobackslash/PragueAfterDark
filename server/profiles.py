@@ -23,9 +23,25 @@ def level_from_xp(total, rules=RULES):
     return level, total, needed
 
 
-def match_xp(seconds, kills, rules=RULES):
-    return (rules["xp_per_match"] + seconds * rules["xp_per_minute"] // 60
-            + kills * rules["xp_per_kill"])
+def level_table(levels, rules=RULES):
+    """Total XP at which each level starts, as the game keeps it. Its table counts from level 0."""
+    totals = [0, 0]
+    for level in range(1, levels):
+        totals.append(totals[-1] + xp_to_next(level, rules))
+    return totals
+
+
+# What one match is made of, with the most each number can be.
+MATCH_NUMBERS = {"seconds": 86400, "kills": 1000, "assists": 1000, "diableries": 1000, "damage": 10 ** 7,
+                 "place": 100, "players": 100, "archetype": 9}
+
+
+def match_xp(match, rules=RULES):
+    place, players = match["place"], match["players"]
+    bonus = rules["xp_for_first_place"] * (players - place) // (players - 1) if 0 < place <= players > 1 else 0
+    return (rules["xp_per_match"] + bonus + match["kills"] * rules["xp_per_kill"]
+            + match["assists"] * rules["xp_per_assist"] + match["diableries"] * rules["xp_per_diablerie"]
+            + match["damage"] * rules["xp_per_100_damage"] // 100)
 
 
 def _integer(value, name, maximum):
@@ -60,6 +76,10 @@ class Profiles:
                     last_used INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY (player, number));
             """)
+            known = {column["name"] for column in db.execute("PRAGMA table_info(game_match)")}
+            for name in MATCH_NUMBERS:
+                if name not in known:
+                    db.execute(f"ALTER TABLE game_match ADD COLUMN {name} INTEGER NOT NULL DEFAULT 0")
 
     def _open(self):
         db = sqlite3.connect(self.path)
@@ -77,6 +97,9 @@ class Profiles:
         return {"id": player, "level": level, "level_xp": level_xp, "level_xp_needed": needed,
                 "total_xp": row["xp"], "premium_currency": row["premium_currency"],
                 **dict(totals),
+                "archetype_xp": {row["archetype"]: row["xp"] for row in db.execute(
+                    "SELECT archetype, SUM(xp) xp FROM game_match WHERE player = ? AND archetype > 0 "
+                    "GROUP BY archetype", (player,))},
                 "characters": {c["number"]: {"data": c["data"], "last_used": c["last_used"]}
                                for c in db.execute("SELECT * FROM character WHERE player = ?", (player,))}}
 
@@ -106,13 +129,31 @@ class Profiles:
         match_id = data.get("id")
         if not isinstance(match_id, str) or not 0 < len(match_id) <= 100:
             raise ValueError("missing or invalid match id")
-        seconds = _integer(data.get("seconds"), "seconds", 86400)
-        kills = _integer(data.get("kills"), "kills", 1000)
-        xp = match_xp(seconds, kills)
+        optional = {"seconds": None, "kills": None}
+        match = {name: _integer(data.get(name, optional.get(name, 0)), name, maximum)
+                 for name, maximum in MATCH_NUMBERS.items()}
+        xp = match_xp(match)
+        names = ", ".join(MATCH_NUMBERS)
         with self.lock, closing(self._open()) as db, db:
-            self._read(db, player)
-            new = db.execute("INSERT OR IGNORE INTO game_match (player, id, seconds, kills, xp) "
-                             "VALUES (?, ?, ?, ?, ?)", (player, match_id, seconds, kills, xp)).rowcount
+            before = self._read(db, player)
+            new = db.execute(f"INSERT OR IGNORE INTO game_match (player, id, xp, {names}) "
+                             f"VALUES (?, ?, ?{', ?' * len(match)})", (player, match_id, xp, *match.values())).rowcount
             if new:
                 db.execute("UPDATE player SET xp = xp + ? WHERE id = ?", (xp, player))
-            return {"xp_gained": xp if new else 0, "profile": self._read(db, player)}
+            return {"xp_gained": xp if new else 0, "profile": self._read(db, player), "before": before,
+                    "highlights": self._highlights(db, player, match_id, match)}
+
+    @staticmethod
+    def _highlights(db, player, match_id, match):
+        """Each number of the match with its average over all of them and whether it is a new record."""
+        found = {}
+        for name in ("kills", "assists", "place", "diableries", "damage"):
+            others = "FROM game_match WHERE player = ? AND id <> ?" + (" AND place > 0" if name == "place" else "")
+            best = "MIN" if name == "place" else "MAX"
+            row = db.execute(f"SELECT COUNT(*) many, SUM({name}) total, {best}({name}) best {others}",
+                             (player, match_id)).fetchone()
+            value = match[name]
+            average = ((row["total"] or 0) + value) / (row["many"] + 1)
+            better = not row["many"] or (value < row["best"] if name == "place" else value > row["best"])
+            found[name] = {"value": value, "average": round(average, 1), "record": value > 0 and better}
+        return found

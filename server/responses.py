@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 import texts
+from profiles import level_from_xp
 
 PLAYER = "local-player-1"  # until we learn how the game sends the SteamID
 PLAYER_NAME = "Player"
@@ -86,9 +87,11 @@ def player(profile):
             "SeasonLevel": 1,
             "SeasonLevelExp": 0,
             "SeasonPlacementExpBonusPercentage": 0,
-            # Archetypes would be "Arch_1" to "Arch_8".
-            # Assumption: Exp is the XP into the level, not the total.
-            "GenericExps": {"player": {"Level": profile["level"], "Exp": profile["level_xp"]}},
+            # Assumption: Exp is the XP into the level, not the total, and these are the archetypes' names.
+            "GenericExps": {
+                "player": {"Level": profile["level"], "Exp": profile["level_xp"]},
+                **{f"Arch_{number}": dict(zip(("Level", "Exp"), level_from_xp(xp)))
+                   for number, xp in profile["archetype_xp"].items()}},
             "InventoryItems": dict.fromkeys(COSMETICS, 1),
             "CustomizationConfigs": {},
             "Rating": 0.0,

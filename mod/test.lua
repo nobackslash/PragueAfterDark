@@ -80,7 +80,7 @@ local mode; mode = obj {
         game.LocalPlayers[#game.LocalPlayers + 1] = obj { PlayerController = obj {
             PlayerDownedAudioEvent = silence, TargetDownedAudioEvent = obj(), DeathNotifierAkAudioEvent = obj(),
             Pawn = pawn, LocalAIController = newMind(), DamageFeedbackComponent = obj(),
-            PlayerState = obj { CharacterAppearance = { PersistentAppearance = {}, kit = mode.TutorialBotArchetype }, OnRep_CharacterAppearance = function(self) outfits[#outfits + 1] = self.CharacterAppearance end },
+            PlayerState = obj { PlayerId = 0, CharacterAppearance = { PersistentAppearance = {}, kit = mode.TutorialBotArchetype }, OnRep_CharacterAppearance = function(self) outfits[#outfits + 1] = self.CharacterAppearance end },
             GetDisciplineComponenet = function() return { UnlockDisciplineSlot = function() end } end,
             AttackRelease = function() end, StartAttackMouse = function() blows = blows + 1 end,
             TryReload = function() reloads = reloads + 1; pawn.dry = false end,
@@ -158,6 +158,10 @@ end
 FText = function(text) return text end
 FName = function(name) return name end
 local wins, losses, summaries = 0, 0, 0
+local levelTables = { { ExpLevelRequirements = {} }, { ExpLevelRequirements = {} } }
+game.GetPlayerExpRequirements = function() return levelTables[1] end
+game.GetArchetypeExpRequirements = function() return levelTables[2] end
+local summaryScreen
 game.ShowPostMatchScreen = function() summaries = summaries + 1 end
 game.GetCurrentLoadingScreen = function() return screen end
 local letGo = 0
@@ -189,6 +193,7 @@ FindAllOf = function(class)
     if class == "TBP_UI_GameModeSelection_C" then return { selection } end
     if class == "TBP_UI_Disciplines_C" then return { obj { OnInitializeDisciplineUi = function() assert(#powers > 0 and #powers % 2 == 0); iconSetups = iconSetups + 1 end, Tutorial_Toggle_Silence_VFX = function(_, silence) assert(silence == false); hazes = hazes + 1 end } } end
     if class == "TBP_UI_GameStateTimer_C" then return { counter } end
+    if class == "TBP_UI_PostMatchScreen_C" then return summaryScreen and { summaryScreen } or nil end
     assert(class == "TBP_UI_MoviePlayer_C"); return movies
 end
 local function class(n) return obj { GetFullName = function() return n end } end
@@ -225,7 +230,11 @@ local function choose(mode) pick(nil, { get = function() return { ToString = fun
 local pressReady
 FindFirstOf = function(name) assert(name == "TBP_UI_Elysium_InGameQueueIndicator_C")
     return obj { GetClass = function() return { GetFullName = function() return "Class /Game/Corner_C" end } end } end
+local hitHook, summaryKey, againKey
 RegisterHook = function(name, f)
+    if name == "/Game/Summary_C:OnInteractionPressed" then summaryKey = f; return end
+    if name == "/Game/Summary_C:OnClickRequeue" then againKey = f; return end
+    if name:find("OnDamageTaken") then hitHook = f; return end
     if name == "/Game/Corner_C:OnReadyInput" then assert(not pressReady, "must listen to the ready key once per map"); pressReady = f; return end
     if name:find("StartFadeOut") then assert(not goodbye, "must hold the loading screen once"); goodbye = f; return end
     if name:find("Server_SetSelectedGameMode") then pick = f; return end
@@ -235,14 +244,19 @@ RegisterKeyBind = function(k, f) keys[k] = f end
 Key = { F1 = 1, F2 = 2, F3 = 3, F4 = 4, F5 = 5, F6 = 6 }
 local travel = nil  -- contents of the request file
 local videoSeen = false
+local report, answer  -- the files shared with the server
 io.open = function(path, mode)
+    if path:find("name") then return { read = function() return "Somebody" end, close = function() end } end
+    if path:find("match") then report = ""; return { write = function(_, ...) report = report .. table.concat({ ... }) end, close = function() end } end
+    if path:find("summary") then return answer and { lines = function() return answer:gmatch("[^\n]+") end, close = function() end } end
     if path:find("video") then
         if mode == "w" then return { write = function() videoSeen = true end, close = function() end } end
         return videoSeen and { close = function() end } or nil
     end
     return travel and { read = function() return travel end, close = function() end }
 end
-os.remove = function() travel = nil end
+os.remove = function(path) if path:find("travel") then travel = nil elseif path:find("summary") then answer = nil end end
+os.rename = function(from, to) assert(from == to .. ".tmp"); return true end
 package.path = folder .. "/PragueAfterDark/Scripts/?.lua"
 dofile(folder .. "/PragueAfterDark/Scripts/main.lua")
 
@@ -267,8 +281,10 @@ press(4); assert(commands[1] == "open /Game/Maps/Elysium/ML_Elysium?game=Tutoria
 map, loaded = "World /Game/Maps/Elysium/ML_Elysium.ML_Elysium", true
 steps(3); assert(#commands == 2 and commands[2] == commands[1], "must open the hub again, once, with its own interface")
 local cleared, dressed = 0, 0
-controller.PlayerState = obj { Client_OnSelectedGameModeChanged = function(_, mode) answered = mode end, OnRep_CharacterAppearance = function() dressed = dressed + 1 end, OnGroupReadyStateChanged = { Clear = function() cleared = cleared + 1 end }, IsA = function() return map:find("ML_Elysium") ~= nil end, bIsReadyForMatchmaking = false, TrainingVideoGrimoireEntry = obj() }
+local named, renamed = "Tutorial", 0
+controller.PlayerState = obj { GetPlayerName = function(self) return { ToString = function() return self.PlayerNamePrivate or named end } end, OnRep_PlayerName = function() renamed = renamed + 1 end, Client_OnSelectedGameModeChanged = function(_, mode) answered = mode end, OnRep_CharacterAppearance = function() dressed = dressed + 1 end, OnGroupReadyStateChanged = { Clear = function() cleared = cleared + 1 end }, IsA = function() return map:find("ML_Elysium") ~= nil end, bIsReadyForMatchmaking = false, TrainingVideoGrimoireEntry = obj() }
 steps(2); assert(controller.PlayerState.TrainingVideoGrimoireEntry and not videoSeen, "must show the video the first time")
+assert(controller.PlayerState.PlayerNamePrivate == "Somebody" and renamed == 1, "must give the player a name once")
 controller.PlayerState.TrainingVideoGrimoireEntry = nil; steps(1); assert(videoSeen, "must remember the video")
 controller.PlayerState.TrainingVideoGrimoireEntry = obj(); steps(1); assert(not controller.PlayerState.TrainingVideoGrimoireEntry, "must not repeat the video")
 assert(counter.visible == 1 and #searches == 0, "must hide the counter of matches and wait")
@@ -477,11 +493,15 @@ do
     end
     -- kills
     seat.PlayerState.Killer = obj { GetAddress = function() return 7 end }; controller.Pawn.GetAddress = function() return 7 end
+    seat.PlayerState.PlayerId = 77; victim.PlayerState = seat.PlayerState; victim.GetAddress = function() return 8 end
+    local function hit(who, amount, from) local function box(v) return { get = function() return v end } end; hitHook(box(who), box(amount), box(from)) end
+    hit(victim, 300, controller.Pawn); hit(controller.Pawn, 50, victim); hit(controller.Pawn, 20, controller.Pawn); hit(victim, 40, null)
+    controller.PlayerState.ArchetypeType = 5
     -- respawn
     controller.PlayerState.Killer = nil; victim.dead = false; steps(2); assert(counter.kills == 0)
     choose("br_solo"); steps(8); assert(counter.alive == 40, "who the gas took comes back too"); local before = counter.alive; victim.dead = true
     steps(2); assert(counter.kills == 1 and counter.alive == before, "must count who the player killed, and wait for who comes back")
-    now = now + 9; steps(2); assert(not victim.dead and counter.kills == 1, "everybody has one more life"); seat.PlayerState.Killer = nil
+    now = now + 9; steps(2); assert(not victim.dead and counter.kills == 1, "everybody has one more life"); seat.PlayerState.Killer = null; hit(victim, 150, controller.Pawn)
     victim.dead = true; now = now + 9; steps(2); assert(victim.dead and counter.alive == before - 1, "and only one"); victim.dead = false
     local me, came = controller.Pawn, 0
     me.Multicast_RespawnPlayerWithTransform = function() came, me.bIsDowned = came + 1, false end;
@@ -504,7 +524,35 @@ do
     steps(2); assert(called.walks == steps0, "nobody comes without a blood hunt")
     controller.hunted = true; steps(2); assert(called.walks > steps0, "the blood hunt must call the bots nearby")
     pawnOf(6).at.X = here + 1500; steps(3); assert(called.running == fight, "must fight once it gets there"); controller.hunted = false
-    controller.Pawn.dead = true; steps(4); assert(losses == 1 and summaries == 0, "must show the defeat once"); steps(4); assert(summaries == 1, "must go on to the summary once"); table.remove(commands)
+    controller.Pawn.dead = true; local city = map; steps(4); assert(losses == 1 and summaries == 0, "must show the defeat once"); steps(4); assert(summaries == 1, "must go on to the summary once"); table.remove(commands)
+    -- summary
+    local id = report:match("id=(m[%d-]+)\n"); for _, line in ipairs { "kills=1", "assists=1", "diableries=0", "damage=450", "place=%d+", "players=40", "archetype=5", "seconds=%d+" } do
+        assert(("\n" .. report):find("\n" .. line .. "\n"), "must tell the server " .. line .. " in " .. report) end
+    local received, turned = nil, 0
+    summaryScreen = obj { GetClass = function() return obj { GetFullName = function() return "WidgetBlueprintGeneratedClass /Game/Summary_C" end } end, CurrentScreenIndex = -1, IsInViewport = function() return true end, IsLastScreen = function(self, out) out.bIsLastScreen = self.CurrentScreenIndex == 2 end,
+        Tiger_Match_Stats = { OwnPlayerStats = {}, PlayerMatchStats = { Placement = {} } }, StatsReceived = function(self, stats) received = stats; self.CurrentScreenIndex = 0 end,
+        ShowNextSection = function(self) turned = turned + 1; self.CurrentScreenIndex = self.CurrentScreenIndex + 1 end }
+    map = "World /Game/Maps/ML_Transfer"; steps(1)
+    answer = "id=older\n"; steps(3); assert(not received, "must wait for the answer about this match")
+    answer = "id=" .. id .. "\ngained=120\nbefore=200\narchetype_before=50\nlevels=0,0,145,291\nkills=1,0.5,1\nassists=1,1.0,0\nplace=9,12.5,1\ndiableries=0,0.0,0\ndamage=450,300.2,1\n"
+    steps(1); local own, shownCards = received.OwnPlayerStats, received.PlayerMatchStats.Stats
+    assert(own.PlayerExpBeforeSession == 200 and own.ArchetypeExperienceAccumulated == 120 and own.ArchetypeType == 5 and levelTables[2].ExpLevelRequirements.ExpRequirements[4] == 291)
+    assert(#shownCards == 5 and shownCards[3].MatchStatType == 0 and shownCards[3].SeasonAverage == 12.5 and shownCards[1].bIsNewSeasonBest and not shownCards[2].bIsNewSeasonBest)
+    steps(1); assert(summaryScreen.bHasMoreScreensToShow and turned == 0); steps(16); assert(turned == 2 and not summaryScreen.bHasMoreScreensToShow, "must show each tab and stop at the last")
+    summaryKey({ get = function() return summaryScreen end }); assert(not summaryScreen.bHasMoreScreensToShow, "the next press must leave")
+    summaryScreen.CurrentScreenIndex = 1; summaryKey({ get = function() return summaryScreen end }); assert(summaryScreen.bHasMoreScreensToShow, "one press must not count as two")
+    local screen = summaryScreen; screen.bHasSkippedElysium = false
+    screen["Handle Instant Requeue"] = function(self) self.bHasSkippedElysium = not self.bHasSkippedElysium end
+    for _, arrivals in ipairs { 2, 3 } do
+        local wanted = not screen.bHasSkippedElysium
+        for _ = 1, arrivals do screen["Handle Instant Requeue"](screen); againKey({ get = function() return screen end }) end
+        steps(1); assert(screen.bHasSkippedElysium == wanted, "one press must turn the queue once")
+    end
+    local found = 0; screen.FoundSession = function() found = found + 1 end
+    screen.bHasSkippedElysium = true; steps(1); screen.bHasSkippedElysium = false; steps(8); assert(found == 0, "must be able to give up")
+    local opened = #commands; screen.bHasSkippedElysium = true; steps(10)
+    assert(found == 1 and #commands == opened + 1 and commands[#commands]:find("ML_Prague"), "must go to the next match once"); table.remove(commands)
+    summaryScreen, map = nil, city
 end
 map = "World /Game/ML_Boot"; steps(1); game.LocalPlayers = {}; travel = "hub"; steps(2)
 assert(travel and #commands == 3, "must keep the request until the player exists")

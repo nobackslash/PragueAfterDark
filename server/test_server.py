@@ -13,7 +13,7 @@ from pathlib import Path
 import push
 import qos
 import texts
-from profiles import level_from_xp, match_xp, xp_to_next
+from profiles import level_from_xp, level_table, match_xp, MATCH_NUMBERS, xp_to_next
 from responses import ARCHETYPES
 from server import Server
 
@@ -27,7 +27,8 @@ class ServerTest(unittest.TestCase):
 
     def start(self):
         self.travel = Path(self.tmp.name) / "travel.txt"
-        self.srv = Server(0, self.tmp.name, self.travel)
+        self.match, self.summary = Path(self.tmp.name) / "match.txt", Path(self.tmp.name) / "summary.txt"
+        self.srv = Server(0, self.tmp.name, self.travel, self.match, self.summary)
         threading.Thread(target=self.srv.serve_forever, args=(0.01,), daemon=True).start()
 
     def stop(self):
@@ -59,7 +60,7 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(all(code.isdecimal() and 0 < int(code) < 2 ** 64 and count == 1 for code, count in owned.items()))
 
     def test_levels_up_and_survives_restart(self):
-        s, r = self.request("/local/match", {"id": "m1", "seconds": 1200, "kills": 5})
+        s, r = self.request("/local/match", {"id": "m1", "seconds": 1200, "kills": 14})
         self.assertEqual((s, r["xp_gained"], r["profile"]["level"]), (200, 240, 2))
         self.stop()
         self.start()
@@ -70,14 +71,14 @@ class ServerTest(unittest.TestCase):
         m = {"id": "m1", "seconds": 60, "kills": 1}
         self.request("/local/match", m)
         r = self.request("/local/match", m)[1]
-        self.assertEqual((r["xp_gained"], r["profile"]["total_xp"], r["profile"]["kills"]), (0, 107, 1))
+        self.assertEqual((r["xp_gained"], r["profile"]["total_xp"], r["profile"]["kills"]), (0, 110, 1))
 
     def test_simultaneous_matches(self):
         threads = [threading.Thread(target=self.request, args=(
             "/local/match", {"id": f"m{i}", "seconds": 0, "kills": 1})) for i in range(20)]
         [t.start() for t in threads]
         [t.join() for t in threads]
-        self.assertEqual(self.request("/local/profile")[1]["total_xp"], 2000)
+        self.assertEqual(self.request("/local/profile")[1]["total_xp"], 2200)
 
     def test_invalid_data(self):
         for d in ([], {}, {"id": "a", "seconds": -1, "kills": 0},
@@ -249,11 +250,45 @@ class ServerTest(unittest.TestCase):
 
     def test_pace_matches_player_reports(self):
         # 420 matches over 40 hours took one player to level 50.
-        average = match_xp(40 * 3600 // 420, 0)
+        def match(**numbers):
+            return match_xp({**dict.fromkeys(MATCH_NUMBERS, 0), **numbers})
+        average = match(place=20, players=40, kills=1, assists=1, damage=600)
         self.assertIn(level_from_xp(420 * average)[0], (49, 50, 51))
         # Short matches per level, according to players.
         for level, matches in ((23, 8), (25, 10), (38, 20)):
-            self.assertAlmostEqual(xp_to_next(level) / match_xp(0, 0), matches, delta=1)
+            self.assertAlmostEqual(xp_to_next(level) / match(), matches, delta=1)
+
+    def test_level_table_is_the_games(self):
+        table = level_table(5)
+        for xp in (0, 144, 145, 290, 291, 441):
+            # The game answers with the position of the last total already reached.
+            self.assertEqual(max(i for i, total in enumerate(table) if total <= xp), level_from_xp(xp)[0])
+
+    def finish(self, **numbers):
+        """End a match as the mod does and read the summary it gets."""
+        self.summary.unlink(missing_ok=True)
+        self.match.write_text("".join(f"{k}={v}\n" for k, v in numbers.items()), "ascii")
+        limit = time.time() + 5
+        while not self.summary.exists() and time.time() < limit:
+            time.sleep(0.01)
+        return dict(line.split("=", 1) for line in self.summary.read_text("ascii").splitlines())
+
+    def test_match_from_the_mod(self):
+        first = dict(id="a", seconds=300, kills=2, assists=1, diableries=1, damage=500, place=10, players=40, archetype=3)
+        r = self.finish(**first)
+        self.assertEqual((r["before"], r["gained"], r["archetype_before"]), ("0", "165", "0"))
+        self.assertEqual((r["kills"], r["place"]), ("2,2.0,1", "10,10.0,1"))
+        r = self.finish(**{**first, "id": "b", "kills": 1, "place": 4, "assists": 0})
+        self.assertEqual((r["before"], r["archetype_before"]), ("165", "165"))
+        self.assertEqual((r["kills"], r["place"], r["assists"]), ("1,1.5,0", "4,7.0,1", "0,0.5,0"))
+        self.assertEqual(self.transactional()["GenericExps"]["Arch_3"]["Level"], 3)
+
+    def test_broken_match_is_ignored(self):
+        self.match.write_text("id=x\nkills=lots\n", "ascii")
+        limit = time.time() + 5
+        while self.match.exists() and time.time() < limit:
+            time.sleep(0.01)
+        self.assertEqual(self.request("/local/profile")[1]["matches"], 0)
 
 
 if __name__ == "__main__":

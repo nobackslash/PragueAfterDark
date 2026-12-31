@@ -20,13 +20,17 @@ from pathlib import Path
 
 import push
 import qos
-from profiles import Profiles
+from profiles import level_table, Profiles
 from responses import character_update, last_character, PLAYER, QOS_PORT, respond, TOKEN
 
 FOLDER = Path(__file__).resolve().parent
 MAX_LOG = 20 * 1024 * 1024
 # The mod reads this file and opens the map: there is no match server to send the game to.
 TRAVEL_FILE = Path(tempfile.gettempdir()) / "PragueAfterDark-travel.txt"
+# The mod cannot open connections: it leaves the numbers of the match here and reads the summary back.
+MATCH_FILE = Path(tempfile.gettempdir()) / "PragueAfterDark-match.txt"
+SUMMARY_FILE = Path(tempfile.gettempdir()) / "PragueAfterDark-summary.txt"
+MAX_LEVEL = 200
 SECRETS = {"authorization", "cookie"}
 SECRET_VALUES = re.compile(
     r"""((?:password|passwd|pwd|ticket|token|e?mail|account|phone)\w*["']?\s*[=:]\s*["']?)[^"'&,}\s]+""", re.I)
@@ -136,14 +140,40 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False  # on Windows, True would let two servers share the port
 
-    def __init__(self, port, data_folder, travel_file=TRAVEL_FILE):
-        self.travel_file = Path(travel_file)
+    def __init__(self, port, data_folder, travel_file=TRAVEL_FILE, match_file=MATCH_FILE, summary_file=SUMMARY_FILE):
+        self.travel_file, self.match_file, self.summary_file = Path(travel_file), Path(match_file), Path(summary_file)
         data_folder = Path(data_folder)
         data_folder.mkdir(parents=True, exist_ok=True)
         self.log = Log(data_folder / "requests.log")
         self.profiles = Profiles(data_folder / "progress.db")
         super().__init__(("127.0.0.1", port), Handler)
         self.travel(None)  # forget a request left by an earlier run
+
+    def service_actions(self):
+        """Runs twice a second while the server waits for requests."""
+        if self.match_file.exists():
+            try:
+                self.end_match()
+            except (OSError, ValueError):
+                self.log(traceback.format_exc())
+
+    def end_match(self):
+        """Keep the match the mod reported and answer with the numbers of its summary."""
+        report = self.match_file.read_text("ascii")
+        self.match_file.unlink()
+        lines = dict(line.split("=", 1) for line in report.splitlines() if "=" in line)
+        match = {name: value if name == "id" else int(value) for name, value in lines.items()}
+        result = self.profiles.record_match(PLAYER, match)
+        before, archetype = result["before"], match.get("archetype", 0)
+        answer = {"id": match["id"], "gained": result["xp_gained"], "before": before["total_xp"],
+                  "archetype_before": before["archetype_xp"].get(archetype, 0),
+                  "levels": ",".join(map(str, level_table(MAX_LEVEL)))}
+        for name, number in result["highlights"].items():
+            answer[name] = f"{number['value']},{number['average']},{int(number['record'])}"
+        draft = self.summary_file.with_suffix(".tmp")
+        draft.write_text("".join(f"{name}={value}\n" for name, value in answer.items()), "ascii")
+        draft.replace(self.summary_file)
+        self.log(f"MATCH: {report.split()} -> {result['xp_gained']} XP")
 
     def travel(self, request):
         """Ask the mod to open the map for a matchmaking request; None cancels."""
@@ -161,7 +191,7 @@ class Server(ThreadingHTTPServer):
 
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
-    server = Server(port, FOLDER / "data")
+    server = Server(port, sys.argv[2] if len(sys.argv) > 2 else FOLDER / "data")
     qos.start(QOS_PORT, server.log)
     print(f"Server running at http://127.0.0.1:{port} (Ctrl+C to stop)", flush=True)
     try:
